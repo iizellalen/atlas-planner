@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en" data-theme="{{ theme }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{% block title %}Atlas{% endblock %} · Atlas</title>
+  <meta name="theme-color" content="{{ '#F3F4F9' if theme == 'light' else '#0A0C13' }}">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <!-- iPhone "Add to Home Screen" -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Atlas">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+  <link rel="icon" href="/static/icons/icon-192.png">
+  <link rel="stylesheet" href="/static/app.css?v=31">
+  <!-- the script at the end of this file decides where a page starts (htmx would always jump to the top) -->
+  <meta name="htmx-config" content='{"scrollIntoViewOnBoost": false}'>
+  <script src="/static/htmx.min.js" defer></script>
+</head>
+<body hx-boost="true">
+<a class="skip btn" href="#main">Skip to content</a>
+{% set nav = [
+  ("Secretary", [("/", "🗂️", "Desk"), ("/inbox", "📥", "Inbox"), ("/brief/tech", "📰", "Brief"), ("/crunch", "📈", "Crunch"), ("/jobs", "💼", "Jobs"), ("/apps", "🧩", "My apps")]),
+  ("Plan", [("/today", "☀️", "Today"), ("/week", "🗓️", "Week"), ("/checkin", "🌙", "Night check-in"), ("/review", "🧭", "Sunday review"), ("/dashboard", "📊", "Dashboard")]),
+  ("Manage", [("/tasks", "✅", "Tasks"), ("/goals", "🎯", "Goals"), ("/courses", "🎓", "Courses"), ("/exams", "📝", "Exams")]),
+  ("Setup", [("/secretary", "🤵", "Secretary"), ("/extras", "🧰", "Extras"), ("/apple", "🍎", "Apple"), ("/settings", "⚙️", "Settings"), ("/terminal", "⌨️", "Terminal")]),
+] %}
+<div class="shell">
+  <nav class="side" aria-label="Main">
+    <div class="brand"><span class="logo" aria-hidden="true">🗓️</span> Atlas</div>
+    {% for grp, items in nav %}
+      <div class="grp">{{ grp }}</div>
+      {% for href, ico, label in items %}
+        <a class="nav {% if (href == '/' and path == '/') or (href != '/' and path.startswith(href)) %}on{% endif %}" href="{{ href }}"{% if href == "/terminal" %} hx-boost="false"{% endif %}>{{ ico }} {{ label }}</a>
+      {% endfor %}
+    {% endfor %}
+    <div class="foot">
+      {% include "_mode.html" %}
+      <small>{% if mode == "real" %}{{ "✅ ADE connected" if ade_ok else "⚠️ ADE link missing (.env)" }}{% else %}Demo data — your real data is untouched{% endif %}</small>
+      <small>Now: {{ now|dt }} (Paris)</small>
+      {% include "_theme.html" %}
+      {% if login_on and logged_in %}
+      <form method="post" action="/logout"><button class="btn small">Log out</button></form>
+      {% endif %}
+    </div>
+  </nav>
+
+  <main class="main" id="main">
+    <div class="topbar">
+      <span class="brand"><span class="logo" aria-hidden="true">🗓️</span> Atlas</span>
+      {% if mode == "demo" %}<span class="badge-mode">🎓 Demo data</span>{% endif %}
+    </div>
+    <div class="flashes">{% for kind, msg in flashes %}<div class="flash {{ kind }}">{{ msg }}</div>{% endfor %}</div>
+    {% block content %}{% endblock %}
+  </main>
+</div>
+
+<nav class="tabbar" aria-label="Tabs">
+  {% for href, ico, label in [("/", "🗂️", "Desk"), ("/today", "☀️", "Today"), ("/week", "🗓️", "Week"), ("/checkin", "🌙", "Check-in"), ("/more", "⋯", "More")] %}
+    <a href="{{ href }}" class="{% if (href == '/' and path == '/') or (href != '/' and path.startswith(href)) or (href == '/more' and path.startswith(('/inbox', '/apps', '/review', '/courses', '/exams', '/settings', '/more', '/dashboard', '/apple', '/history', '/tasks', '/goals', '/secretary', '/brief', '/crunch', '/jobs', '/terminal'))) %}on{% endif %}"><span class="ico">{{ ico }}</span>{{ label }}</a>
+  {% endfor %}
+</nav>
+{% if path not in ("/login", "/offline", "/terminal") %}{% include "_assistant.html" %}{% endif %}
+<script>
+  // Offline support + "installable" app: register the service worker (needs https or localhost).
+  if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw.js").catch(function () {}); }
+  // A button that leaves you on the same page keeps your scroll position; a link starts at the top (#anchors still work:
+  // htmx scrolls to them afterwards). This script runs again after every swap, so listen only once.
+  if (!window.atlasScroll) {
+    window.atlasScroll = { path: "", y: 0 };
+    document.addEventListener("htmx:beforeSwap", function (e) {  // the old page is still there
+      if (e.detail.boosted) window.atlasScroll = { path: location.pathname, y: window.scrollY };
+    });
+    document.addEventListener("htmx:afterSwap", function (e) {
+      if (!e.detail.boosted) return;
+      var was = window.atlasScroll, by = e.detail.requestConfig && e.detail.requestConfig.elt;
+      var stay = by && by.tagName === "FORM" && !by.hasAttribute("data-to-top") && was.path === location.pathname;
+      window.scrollTo(0, stay ? was.y : 0);
+      // The message ("Saved.") is at the top of the page: keep it in sight for a moment.
+      // (a class, not an id: htmx resets the style of elements with an id just after the swap)
+      var f = document.querySelector(".flashes");
+      if (!stay || !f || !f.children.length || f.getBoundingClientRect().top >= 0) return;
+      f.style.cssText = "position:sticky;top:8px;z-index:40;background:var(--surface-solid);border-radius:var(--r-md)";
+      setTimeout(function () { f.style.cssText = ""; }, 6000);
+    });
+    // The theme switch reloads the page (no htmx): keep the position too.
+    document.addEventListener("submit", function (e) {
+      if (e.target.getAttribute("action") === "/theme") sessionStorage.setItem("atlas-theme-y", location.pathname + " " + window.scrollY);
+    });
+    var kept = (sessionStorage.getItem("atlas-theme-y") || "").split(" ");
+    sessionStorage.removeItem("atlas-theme-y");
+    if (kept[0] === location.pathname) window.scrollTo(0, Number(kept[1]));
+  }
+</script>
+</body>
+</html>

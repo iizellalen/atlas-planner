@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Extras{% endblock %}
+{% block content %}
+<h1>🧰 Extras</h1>
+{% for href, ico, label, sub in [
+  ("/whatif", "🔮", "What-if", "Add a course or a gym day: what stops fitting? (nothing is saved)"),
+  ("/grades", "🧮", "Grades", "Marks + coefficients: weak / heavy subjects get a bit more time"),
+  ("/pipeline", "📨", "Applications & waiting", "Internships, spring weeks… and replies you're waiting for"),
+  ("/coach", "💬", "Coach", "“Why do I keep skipping physics?” answered from your own data"),
+  ("/codeforces", "🏁", "Codeforces", "Upcoming contests → calendar + upsolve task"),
+  ("/buddy", "🤝", "Study buddy", "Free time you share with a classmate"),
+  ("/week/print", "🖨️", "Printable week", "One page: print or “Save as PDF”")] %}
+<a class="card" href="{{ href }}" style="display:block; color:var(--text)"><b>{{ ico }} {{ label }}</b><br><small>{{ sub }}</small></a>
+{% endfor %}
+
+<h2>🧪 Weekly experiment</h2>
+<p class="muted">The “one thing I'll change” from each Sunday review, and the start rate that week vs the week before.</p>
+{% for x in experiments %}
+  <div class="item"><span><b>{{ x.week_start|day }}</b> · {{ x.change }}</span>
+    <span>{{ "%d%%"|format(x.rate * 100) if x.rate is not none else "—" }} <small class="muted">(before {{ "%d%%"|format(x.before * 100) if x.before is not none else "—" }})</small>
+    {% if x.rate is not none and x.before is not none %}{{ "⬆" if x.rate > x.before else ("⬇" if x.rate < x.before else "=") }}{% endif %}</span></div>
+{% else %}<p class="muted">Write one change in the next Sunday review to start an experiment.</p>{% endfor %}
+
+<h2>Settings</h2>
+<form method="post" action="/extras/settings" class="card">
+  <label>🎧 Temptation bundle: rewards only “unlocked” during gym (one per line)</label>
+  <textarea name="rewards" rows="3" placeholder="Next podcast episode&#10;New manga chapter">{{ get("rewards")|join("\n") }}</textarea>
+  <label>👥 Body double link (study stream / call), shown on hard blocks</label>
+  <input type="url" name="body_double_url" value="{{ get("body_double_url") }}" placeholder="https://www.youtube.com/…">
+  <label>🎮 Leisure earned: % of each started block's minutes</label>
+  <input type="number" name="leisure_earn_pct" value="{{ get("leisure_earn_pct") }}" min="0" max="100">
+  <label>🚋 Commute ideas for the ride home (one per line, rotates daily)</label>
+  <textarea name="commute_ideas" rows="3">{{ get("commute_ideas")|join("\n") }}</textarea>
+  <label>✈️ Travel mode: trip days (YYYY-MM-DD, one per line) get a light plan and no gym</label>
+  <div class="row"><textarea name="travel_days" rows="2" style="flex:1">{{ get("travel_days")|join("\n") }}</textarea>
+    <div><label>cap (min)</label><input type="number" name="travel_cap_min" value="{{ get("travel_cap_min") }}" min="0" step="15" style="max-width:90px"></div></div>
+  <label>🚶 Leave-by alerts: “place keyword = minutes of travel”, one per line (matched in the event's location)</label>
+  <textarea name="places" rows="3" placeholder="Gymnase = 15&#10;Doua = 10">{% for k, v in get("place_travel_min").items() %}{{ k }} = {{ v }}
+{% endfor %}</textarea>
+  <label>🧮 A subject is “weak” under this average (/20)</label>
+  <input type="number" name="grade_weak_below" value="{{ get("grade_weak_below") }}" step="0.5" min="0" max="20">
+  <label>⏳ Nudge about a missing reply after (days)</label>
+  <input type="number" name="waiting_nudge_days" value="{{ get("waiting_nudge_days") }}" min="1" max="60">
+  <label>🏁 Codeforces handle (submissions during a block named “Codeforces…” → propose done)</label>
+  <input type="text" name="codeforces_handle" value="{{ get("codeforces_handle") }}">
+  <label>🐙 GitHub repos “owner/repo”, one per line (commits during Project blocks → propose done; public repos only)</label>
+  <textarea name="github_repos" rows="2">{{ get("github_repos")|join("\n") }}</textarea>
+  <label class="inline"><input type="checkbox" name="anki_enabled" value="1" {% if get("anki_enabled") %}checked{% endif %}>
+    🗂 Anki: when ≥ <input type="number" name="anki_due_threshold" value="{{ get("anki_due_threshold") }}" min="1" style="max-width:80px"> cards are due, add a review task for today <small>(AnkiConnect, Anki open on this Mac)</small></label>
+  <label class="inline"><input type="checkbox" name="hevy_enabled" value="1" {% if get("hevy_enabled") %}checked{% endif %}>
+    🏋️ Hevy: a logged workout proposes “gym done” <small>(Garmin does this too when GARMIN_DB_PATH is set: keep Hevy off)</small> {% if not hevy_on %}<small>(needs HEVY_API_KEY in .env — Hevy Pro)</small>{% endif %}</label>
+  <label>⌚ Garmin readiness <small>(provisional thresholds: z vs your 28-day baseline, as in the Garmin dashboard; load not counted)</small></label>
+  <div class="row">amber at z ≥ <input type="number" name="readiness_z_amber" value="{{ get("readiness_z_amber") }}" step="0.05" min="0.1" max="5" style="max-width:80px">
+    red at z ≥ <input type="number" name="readiness_z_red" value="{{ get("readiness_z_red") }}" step="0.05" min="0.1" max="5" style="max-width:80px">
+    offer a lighter day when <select name="readiness_lighter_at">{% for v, l in [("red", "red"), ("amber", "amber or red"), ("never", "never")] %}<option value="{{ v }}" {% if get("readiness_lighter_at") == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+  <label class="inline"><input type="checkbox" name="accountability_enabled" value="1" {% if get("accountability_enabled") %}checked{% endif %}>
+    📣 Sunday 20:00: send my week's numbers to a friend on Discord {% if not discord_on %}<small>(needs DISCORD_WEBHOOK_URL in .env)</small>{% endif %}</label>
+  <div class="actions"><button class="btn primary">Save</button></div>
+</form>
+
+<h2>🏠 Arrive-home trigger</h2>
+<div class="card">
+  {% if hook_on %}
+  <p>iPhone Shortcuts → Automation → <b>Arrive</b> at Home → <b>Get contents of URL</b>, method <b>POST</b>:</p>
+  <code>{{ public_url or "http://<your-mac>:8000" }}/hook/home?token=&lt;PLANNNER_HOOK_TOKEN&gt;</code>
+  <p class="muted">You then get the tiny step of your next block.</p>
+  {% else %}<p class="muted">Set <code>PLANNNER_HOOK_TOKEN</code> (a long random string) in <code>.env</code> to turn it on.</p>{% endif %}
+</div>
+<p class="muted">Study buddy: {{ "✅ BUDDY_ICS_URL set" if buddy_on else "add BUDDY_ICS_URL to .env" }}.</p>
+{% endblock %}

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Log in{% endblock %}
+{% block content %}
+<div style="max-width:420px; margin:8vh auto 0">
+  <h1>🗓️ Atlas</h1>
+  {% if not login_on %}
+    {% if local %}
+      <div class="card"><p>No password is set, so the app only works on this Mac.</p>
+      <p class="muted">To open it from your iPhone (Tailscale), set one first:</p>
+      <pre>.venv/bin/python -m planner.web.auth</pre>
+      <a class="btn primary" href="{{ next }}">Continue on this Mac</a></div>
+    {% else %}
+      <div class="card"><p>🔒 This app has no password yet, so it only answers on the Mac itself.</p>
+      <p class="muted">On the Mac, run <code>.venv/bin/python -m planner.web.auth</code>, put the line it prints in
+      <code>.env</code>, restart the app, then come back here.</p></div>
+    {% endif %}
+  {% else %}
+  <form method="post" action="/login" class="card" hx-boost="false">
+    <input type="hidden" name="next" value="{{ next }}">
+    <label for="pw">Password</label>
+    <input id="pw" type="password" name="password" autocomplete="current-password" autofocus required>
+    {% if error %}<p style="color:var(--err)">{{ error }}</p>{% endif %}
+    <div class="actions"><button class="btn primary wide">Log in</button></div>
+    <p class="muted">You stay logged in for 30 days on this device.</p>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

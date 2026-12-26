@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Quant rep{% endblock %}
+{% block content %}
+<h1>🎲 Quant rep</h1>
+{% if not on %}
+<div class="card empty"><span class="ico" aria-hidden="true">🎲</span><b>Switched off</b>
+  One 5-minute question a day, whenever you want it back.
+  <form method="post" action="/quant/switch"><input type="hidden" name="on" value="1"><button class="btn primary">Switch on</button></form></div>
+{% else %}
+<section class="card" aria-label="Today's question">
+  <div class="row between"><b>{{ "One more" if rep.id % 10 else "Today's question" }}</b>
+    <small class="muted">{{ topics.get(rep.topic, "") }} · level {{ rep.key.split(":")[-1] }}</small></div>
+  {% if rep.correct is none %}{% include "quant_form.html" %}
+  {% else %}
+  <p style="margin:8px 0;overflow-wrap:anywhere">{{ rep.question }}</p>
+  <p><b>{% if rep.correct %}✅ Right.{% elif rep.given %}Not this time.{% else %}Here it is.{% endif %}</b>
+    The answer is <b>{{ rep.answer|quant_answer }}</b>{% if rep.given %} <span class="muted">(you: {{ rep.given }})</span>{% endif %}</p>
+  <p style="white-space:pre-line;overflow-wrap:anywhere">{{ rep.explanation }}</p>
+  {% if comes_back %}<small class="muted">It comes back {{ comes_back }}, with other numbers.</small>{% endif %}
+  <div class="actions">
+    <a class="btn small primary" href="/">Stop there, back to the Desk</a>
+    {% if left > 0 %}<form method="post" action="/quant/more"><button class="btn small">One more</button></form>{% endif %}
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+
+<p>Practised <b>{{ stats.days_this_week }}</b> day{{ "" if stats.days_this_week == 1 else "s" }} this week.</p>
+
+<h2>Last 14 days</h2>
+{% for r in recent %}
+<details class="card" style="padding:10px 14px"><summary>{{ "✅" if r.correct else "↩" }} {{ r.for_date|day }} · {{ topics.get(r.topic, r.topic) }}</summary>
+  <p style="overflow-wrap:anywhere">{{ r.question }}</p>
+  <p>Answer: <b>{{ r.answer|quant_answer }}</b>{% if r.given %} <span class="muted">(you: {{ r.given }})</span>{% endif %}</p>
+  <p class="muted" style="white-space:pre-line;overflow-wrap:anywhere">{{ r.explanation }}</p>
+</details>
+{% else %}<p class="muted">Your answers will show here.</p>{% endfor %}
+
+<h2>Coming back</h2>
+{% for c in stats.coming_back %}
+<div class="item"><span>{{ c.title }}<br><small class="muted">{{ c.topic }}</small></span><span class="chip">{{ c.when }}</span></div>
+{% else %}<p class="muted">Nothing. A question you miss comes back the next day, then after 3, 7 and 21 days.</p>{% endfor %}
+
+<h2>By topic</h2>
+{% for t in stats.topics %}
+<div class="item"><span>{{ t.topic }}</span><span class="row"><small class="muted">{{ t.right ~ " right of " ~ t.asked if t.asked else "not asked yet" }}</small>
+  <span class="chip">level {{ t.level }}</span></span></div>
+{% endfor %}
+
+{% if on %}
+<form method="post" action="/quant/switch" style="margin-top:16px"><input type="hidden" name="on" value="0">
+  <button class="btn small ghost">Switch off the daily question</button></form>
+{% endif %}
+{% endblock %}

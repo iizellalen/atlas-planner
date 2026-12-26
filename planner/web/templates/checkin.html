@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Night check-in{% endblock %}
+{% block content %}
+<section class="brief" aria-labelledby="ci-title">
+  <div class="row" style="gap:14px; align-items:flex-start; flex-wrap:nowrap">
+    <span class="avatar" aria-hidden="true">🌙</span>
+    <div>
+      <div class="date">{{ WEEKDAYS_FULL[day.weekday()] }} {{ day.day }} {{ day.strftime("%B") }}</div>
+      <h1 class="hello" id="ci-title">How did it go?</h1>
+    </div>
+  </div>
+  <p class="say">{% if pending %}<b>{{ pending|length }} block{{ "s" if pending|length != 1 }}</b> to mark. Be honest, it's only for you:
+    <b>Half</b> means started but not finished, and the task stays open.{% elif done %}All marked. Nice work. 🌟{% else %}No approved block on this day.{% endif %}</p>
+</section>
+<nav class="seg" aria-label="Day">
+  <a href="/checkin?day={{ prev_day|iso }}" aria-label="Previous day">‹</a>
+  <a class="on" aria-current="page">{{ day|day }}</a>
+  {% if next_day %}<a href="/checkin?day={{ next_day|iso }}" aria-label="Next day">›</a>{% endif %}
+</nav>
+
+{% if not pending and not done %}
+  <div class="card empty"><span class="ico" aria-hidden="true">🗓️</span><b>Nothing to check in</b>
+    Blocks must be approved on the Week page first.<br><a class="btn" href="/week">Open the week</a></div>
+{% endif %}
+
+{% if pending %}
+<form method="post" action="/checkin">
+  <input type="hidden" name="day" value="{{ day|iso }}">
+  {% for b in pending %}
+  <fieldset class="card ci" style="border-left:4px solid {{ b.kind|color }}; margin-inline:0">
+    <legend class="sr">{{ b.title }}, {{ b.start|hhmm }}</legend>
+    <div class="ci-head"><span class="what">{{ b.title }}</span>
+      <small>{{ b.start|hhmm }}–{{ b.end|hhmm }} · {{ b.minutes|minutes }}{% if b.task.committed %} · 🪨 big rock{% endif %}</small></div>
+    {% if b.skip_reason %}<p class="muted">❌ You said “not today”: {{ b.skip_reason }}</p>{% endif %}
+    {% if focus[b.id] %}<p class="muted">⏱ Focus timer: {{ focus[b.id] }} min</p>{% endif %}
+    <div class="choices" role="radiogroup" aria-label="Result">
+      {% for key, label in results.items() %}
+        <label{% if key == "low" %} title="{{ b.task.low_energy_version or 'You did a smaller version' }} (counts as Half)"{% endif %}><input type="radio" name="r{{ b.id }}" value="{{ key }}" {% if key == "missed" and b.skip_reason %}checked{% endif %}><span>{{ label }}</span></label>
+      {% endfor %}
+    </div>
+    <div class="ci-extra ci-half ci-low">
+      <label>How much is left?</label>
+      <div class="seg">{% for f in fractions %}<label><input type="radio" name="f{{ b.id }}" value="{{ f }}" {% if loop.index == 2 %}checked{% endif %}><span>{{ f }}</span></label>{% endfor %}</div>
+    </div>
+    <div class="ci-extra ci-done">
+      <label class="inline"><input type="checkbox" name="fin{{ b.id }}" value="1" {% if finish_default[b.id] %}checked{% endif %}> Whole task finished</label>
+    </div>
+    <div class="ci-extra ci-half ci-done ci-low">
+      <label for="a{{ b.id }}">Minutes actually worked <small>(empty = {{ "the focus timer" if focus[b.id] else "as planned" }})</small></label>
+      <input id="a{{ b.id }}" type="number" name="a{{ b.id }}" min="0" max="600" step="5" inputmode="numeric" placeholder="{{ focus[b.id] or b.minutes }}" style="max-width:160px">
+    </div>
+    {% if b.task.topic_id %}
+    <div class="ci-extra ci-half ci-done ci-low">
+      <label>How well do you know “{{ b.task.title.split("—")[-1].split("(")[0].strip() }}” now?</label>
+      <div class="seg">{% for c in [1, 2, 3, 4, 5] %}<label><input type="radio" name="c{{ b.id }}" value="{{ c }}"><span>{{ c }}</span></label>{% endfor %}</div>
+      <p class="hint">1 = lost · 3 = OK · 5 = solid. Weak topics get more, closer sessions.</p>
+    </div>
+    {% endif %}
+    <div class="ci-extra ci-missed ci-dropped">
+      <label for="n{{ b.id }}">What got in the way?{% if b.task.committed %} <b>(required: it's a big rock)</b>{% else %} (optional){% endif %}</label>
+      <input id="n{{ b.id }}" name="n{{ b.id }}" value="{{ b.skip_reason }}">
+    </div>
+  </fieldset>
+  {% endfor %}
+  <div class="sticky-save"><button class="btn primary wide">Save check-in → see the re-plan</button></div>
+  <p class="muted">Blocks you leave unanswered stay open for later.</p>
+</form>
+{% endif %}
+
+{% if done %}
+<div class="sec-head"><h2>Already checked in <span class="count">{{ done|length }}</span></h2></div>
+<div class="card">
+  {% for b in done %}
+  {% if not loop.first %}<hr style="margin:10px 0">{% endif %}
+  <div class="row between"><span><b>{{ b.title }}</b><br><small>{{ b.start|hhmm }}{% if b.actual_minutes is not none %} · {{ b.actual_minutes }} min{% endif %}</small></span>{{ m.status(b.result) }}</div>
+  {% endfor %}
+</div>
+<a class="btn" href="/checkin/replan?day={{ day|iso }}">🔄 Re-plan the rest of the week</a>
+{% endif %}
+
+{% if stuck %}
+<div class="sec-head"><h2>⚠️ Carried 3 times: your call</h2></div>
+<p class="muted">These won't be rescheduled automatically anymore. Pick one option per task.</p>
+{% for t in stuck %}
+<form method="post" action="/checkin/snowball/{{ t.id }}" class="card ci">
+  <div class="ci-head"><span class="what">{{ t.title }}</span><small>{{ t.remaining_minutes }} min left · carried ×{{ t.carry_count }}</small></div>
+  <div class="choices" role="radiogroup" aria-label="What to do">
+    {% for key, label in [("split", "✂️ Split in two"), ("shrink", "🔽 Shrink it"), ("pin", "📌 Pin to a time"), ("drop", "🗑 Drop it")] %}
+      <label><input type="radio" name="choice" value="{{ key }}" {% if loop.first %}checked{% endif %}><span>{{ label }}</span></label>
+    {% endfor %}
+  </div>
+  <details><summary>Shrink / pin details</summary>
+  <div class="fields">
+    <div><label for="sh{{ t.id }}">Shrink to (min)</label><input id="sh{{ t.id }}" type="number" name="shrink_min" value="{{ [15, t.remaining_minutes // 2]|max }}" step="5"></div>
+    <div><label for="pd{{ t.id }}">Pin: day</label><input id="pd{{ t.id }}" type="date" name="pin_day" value="{{ tomorrow|iso }}"></div>
+    <div><label for="pt{{ t.id }}">Pin: time</label><input id="pt{{ t.id }}" type="time" name="pin_time" value="19:30" step="300"></div>
+    <div><label for="pm{{ t.id }}">Pin: minutes</label><input id="pm{{ t.id }}" type="number" name="pin_min" value="{{ [t.remaining_minutes, 60]|min }}" step="5"></div>
+  </div>
+  </details>
+  <div class="actions"><button class="btn primary">Apply</button></div>
+</form>
+{% endfor %}
+{% endif %}
+
+<div class="sec-head"><h2>Tomorrow</h2><small>Bedtime target {{ bedtime|hhmm }} 😴</small></div>
+{% if nxt %}
+  <div class="tblock" style="--k:{{ nxt.kind|color }}">
+    <span class="when">First block · {{ nxt.start|dt }}</span>
+    <div class="what">{{ nxt.title }}</div>
+    <div class="step"><span aria-hidden="true">👉</span><span>{{ nxt.tiny_step or "Open what you need." }}</span></div>
+    <p class="hint">Tonight: leave the book or sheet open on your desk at that exact page. Phone charges outside the room.</p>
+  </div>
+{% else %}<div class="card empty"><span class="ico" aria-hidden="true">😴</span><b>Nothing planned tomorrow</b>Rest well.</div>{% endif %}
+{% endblock %}

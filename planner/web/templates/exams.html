@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Exams{% endblock %}
+{% block content %}
+<h1>Exams</h1>
+<p class="muted">Exams are detected in your timetable (DS, Examen, Partiel, Contrôle, Interro…). Confirm them, list the
+topics with how confident you feel, and the app plans spaced retrieval sessions.</p>
+
+{% if to_verify %}
+<h2>🧾 {{ to_verify|length }} topic(s) to verify and rate</h2>
+<p class="muted">Found in your school emails / Moodle. Keep (edit the name if needed) and rate it, or reject it.
+Only kept + rated topics get revision sessions — low confidence = more and earlier sessions.</p>
+{% for tp in to_verify %}
+<form method="post" action="/exams/topic/{{ tp.id }}" class="card">
+  <small>{{ tp.exam.subject }} · {{ tp.exam.title }} · {{ tp.exam.date|dt }} · from {{ tp.source }}{% if tp.status == "kept" %} · kept, not rated yet{% endif %}</small>
+  <input type="text" name="name" value="{{ tp.name }}" maxlength="200" style="margin-top:6px">
+  <div class="seg">{% for c in [1, 2, 3, 4, 5] %}<label><input type="radio" name="confidence" value="{{ c }}"><span>{{ c }}</span></label>{% endfor %}</div>
+  <small>1 = never seen · 3 = OK · 5 = could teach it</small>
+  <div class="actions"><button class="btn primary small" name="action" value="keep">✅ Keep</button>
+    <button class="btn small danger" name="action" value="reject">🗑 Reject</button></div>
+</form>
+{% endfor %}
+{% endif %}
+
+{% if pending %}<h2>Detected — please confirm</h2>{% endif %}
+{% for ex in pending %}
+<form method="post" action="/exams/{{ ex.id }}/status" class="card">
+  <b>{{ ex.title }}</b><br><small>{{ ex.date|dt }} · {{ ex.subject }}</small>
+  <div class="row" style="margin-top:8px">
+    <label class="inline">Coef <input type="number" name="coef" value="{{ ex.coefficient }}" step="0.5" min="0.5" max="10" style="width:90px"></label>
+    <button class="btn primary small" name="status" value="confirmed">✅ Confirm</button>
+    <button class="btn small" name="status" value="ignored">Not an exam</button>
+  </div>
+</form>
+{% endfor %}
+
+<h2>Confirmed exams</h2>
+{% for x in confirmed %}{% set ex = x.ex %}
+<details {% if not x.past and x.days <= 21 %}open{% endif %} class="card">
+  <summary>{{ "✓ " if x.past }}<b>{{ ex.title }}</b> — {{ ex.date|dt }} ({{ "past" if x.past else "in %d day(s)"|format(x.days) }})
+    {% if x.waiting and not x.past %}{{ m.chip("⏳ waiting for topics") }}{% endif %}</summary>
+  <form method="post" action="/exams/{{ ex.id }}/topics">
+    <label>Coefficient</label><input type="number" name="coef" value="{{ ex.coefficient }}" step="0.5" min="0.5" max="10" style="max-width:120px">
+    <label>Topics — confidence 1 = lost · 3 = OK · 5 = solid</label>
+    {{ m.table_editor("tp", [
+      {"name": "topic", "label": "Topic", "type": "text", "full": True},
+      {"name": "confidence", "label": "Confidence (1–5)", "type": "select", "options": ["1", "2", "3", "4", "5"]}],
+      x.topics, blank=2) }}
+    <div class="actions"><button class="btn primary">Save topics</button></div>
+  </form>
+  {% if x.roles %}
+    <h3 style="margin-top:12px">Revision plan</h3><small>Weekly mode (Settings → Revision).</small>
+    {% for r in x.roles %}<p>{{ r }}</p>{% endfor %}
+  {% endif %}
+  {% if x.plan %}
+    <h3 style="margin-top:12px">Revision plan</h3><small>Retrieval-first, spaced, last session the day before.</small>
+    {% for p in x.plan %}
+      <p>{{ p.name }} {{ m.chip("confidence %d/5"|format(p.confidence)) }} {{ m.chip("%d/%d done"|format(p.done, p.total), "#A855F7") }}
+        <small>next: {% for d in p.dates %}{{ d|day }}{{ ", " if not loop.last }}{% else %}—{% endfor %}</small></p>
+    {% endfor %}
+  {% endif %}
+  <form method="post" action="/exams/{{ ex.id }}/status"><button class="btn small danger" name="status" value="ignored">Remove this exam</button></form>
+</details>
+{% else %}
+<div class="card">No confirmed exam yet.</div>
+{% endfor %}
+
+<details><summary>➕ Add an exam that isn't in ADE</summary>
+<form method="post" action="/exams/add" class="card">
+  <label>Title</label><input name="title" placeholder="DS Physique — Optique" required>
+  <div class="fields">
+    <div><label>Subject</label><select name="subject">{% for x in subjects %}<option>{{ x }}</option>{% endfor %}</select></div>
+    <div><label>Date</label><input type="date" name="day" value="{{ default_day|iso }}"></div>
+    <div><label>Start</label><input type="time" name="start" value="13:30" step="900"></div>
+    <div><label>Duration (min)</label><input type="number" name="duration" value="120" step="15" min="30"></div>
+    <div><label>Coefficient</label><input type="number" name="coef" value="1" step="0.5" min="0.5"></div>
+  </div>
+  <div class="actions"><button class="btn primary">Add exam</button></div>
+</form>
+</details>
+{% endblock %}

@@ -1,0 +1,5 @@
+#!/bin/sh
+# atlas: Atlas data commands, JSON out (`atlas --help`). Same as `.venv/bin/python -m planner.cli`.
+# On PATH inside the Terminal page; elsewhere run it as bin/atlas from the repo root.
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}" exec "$ROOT/.venv/bin/python" -m planner.cli "$@"

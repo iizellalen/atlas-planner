@@ -1,0 +1,47 @@
+# Rules that turn raw ADE titles into subjects, class types and exams.
+#
+# - Patterns are Python regular expressions, tested in order. First match wins.
+# - Start a pattern with (?i) to ignore upper/lower case.
+# - \b means "word boundary" (so \bDS\b matches "DS Maths" but not "TDS").
+# - Keep the single quotes: in YAML they keep backslashes as-is.
+#
+# Tip: the Settings page lists ADE titles that matched NO subject — add a
+# pattern here for them, then click "Re-import".
+
+subjects:
+  Maths:        ['(?i)math', '(?i)\banalyse\b', '(?i)alg[eè]bre', '(?i)probabilit', '\bMA\b', '\bMATH?\b']
+  Physique:     ['(?i)physique', '(?i)\bphys', '(?i)[ée]lectro', '(?i)optique', '(?i)ondes', '\bPH\b', '\bPHY\b']
+  Mécanique:    ['(?i)m[ée]ca', '\bME\b', '::MS-']
+  Chimie:       ['(?i)chimi', '(?i)thermochim', '\bCH\b', '\bCHI\b']
+  Informatique: ['(?i)informatique', '(?i)\binfo\b', '(?i)algorithm', '(?i)python', '(?i)programmation', '\bIF\b', '\bINF\b', '::ISN-']
+  Conception:   ['(?i)conception', '(?i)\bCAO\b', '(?i)dessin technique', '(?i)\bingé']
+  Anglais:      ['(?i)anglais', '(?i)english', '(?i)\bTOEIC\b', '\bANG\b', '\bLV1\b']
+  LV2:          ['(?i)allemand', '(?i)espagnol', '(?i)italien', '(?i)chinois', '(?i)japonais', '\bLV2\b', '::LV:']
+  EPS:          ['(?i)\bEPS\b', '(?i)\bsport']
+  P2I:          ['\bP2I\b']  # projet (+ its tutorials all year)
+  SHS:          ['(?i)\bSHS\b', '(?i)humanit', '(?i)communication', '(?i)expression', '(?i)culture', '::ETRE-', '(?i)\bETRE\b', '::CSS-']
+
+# Titles that look like exams -> proposed as exams, you confirm them in the Exams page.
+exam_patterns:
+  - '\bDS\b'
+  - '(?i)\bexamen'
+  - '(?i)\bpartiel'
+  - '(?i)\bcontr[ôo]le\b'
+  - '(?i)\binterro'
+  - '(?i)\bexam\b'
+  - '\bIE\b'
+  - ':EV:'  # INSA FIMI codes: an "EV" session is an evaluation
+
+# Class type (used later, e.g. "no legs before a long standing TP").
+kinds:
+  CM: ['\bCM\b', '(?i)cours magistral', '(?i)\bamphi']
+  TD: ['\bTD\b']
+  TP: ['\bTP\b']
+
+# Events to skip entirely when importing (holidays, admin noise…).
+ignore:
+  - '(?i)f[ée]ri[ée]'
+  - '(?i)vacances'
+  - '::SOU:'  # INSA "Créneau SOU" placeholder slots (not attended)
+  - '\bJOI\b'
+  - '(?i)pr[ée]sentation ventilation'

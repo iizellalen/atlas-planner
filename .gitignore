@@ -1,0 +1,38 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# local data (SQLite databases, cached calendars, exports)
+data/
+exports/
+*.db
+*.sqlite
+*.sqlite3
+
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# OS / editors
+.DS_Store
+.vscode/
+
+# local tooling (not part of the app)
+.claude/*
+!.claude/commands/
+skills-lock.json
+
+# your own notes about yourself, imported once into Atlas's memory
+memory.md
+
+# never commit these
+*.log
+*.pem
+*.key
+*.p12
+credentials*.json
+*.pdf

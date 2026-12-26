@@ -1,0 +1,12 @@
+# Resources section name -> Atlas category (for task proposals and the evening "resource of the day").
+# Categories: homework, revision, project, course, gym, admin (= "Admin & life"), personal, other.
+# A subsection uses its own name if listed, else its top section's. Not listed = "other".
+# The subject (Maths, Physique…) comes from config/subjects.yaml, matched on the section name.
+sections:
+  Inbox: other
+  Mathematics: homework
+  Physics: homework
+  Computer Science: project
+  AI · Skills & Plugins: project
+  Business Ideas: project
+  Trading: personal

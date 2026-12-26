@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Applications{% endblock %}
+{% block content %}
+<h1>📨 Applications</h1>
+<p><a class="btn small" href="/debrief">🔍 Rejection debrief: what the no's have in common</a></p>
+{% for a in apps %}
+  <div class="card">
+    <b>{{ a.org }}</b>{% if a.programme %} — {{ a.programme }}{% endif %}
+    {% if a.link %} · <a href="{{ a.link }}" target="_blank" rel="noopener">link</a>{% endif %}<br>
+    <small>{{ stages[a.stage] }}{% if a.deadline %} · deadline {{ a.deadline|day }}{% endif %}</small>
+    <form method="post" action="/pipeline/apps/{{ a.id }}/stage" class="row" style="margin-top:6px">
+      <select name="stage">{% for k, lab in stages.items() %}<option value="{{ k }}" {% if k == a.stage %}selected{% endif %}>{{ lab }}</option>{% endfor %}</select>
+      <button class="btn small">Update</button></form>
+  </div>
+{% else %}<p class="muted">No application yet.</p>{% endfor %}
+<form method="post" action="/pipeline/apps/add" class="card">
+  <div class="row">
+    <div><label>Organisation</label><input type="text" name="org" required></div>
+    <div><label>Programme</label><input type="text" name="programme" placeholder="Spring week"></div>
+  </div>
+  <div class="row">
+    <div><label>Deadline</label><input type="date" name="deadline"></div>
+    <div><label>Link</label><input type="url" name="link"></div>
+  </div>
+  <small>With a deadline, an “Apply” task (2 h) goes into the plan. Moving past “To apply” closes it.</small>
+  <div class="actions"><button class="btn primary">Add</button></div>
+</form>
+
+<h1>⏳ Waiting for a reply</h1>
+{% for w in waiting %}
+  <div class="item"><span>{% if w.id in overdue %}🔔 {% endif %}<b>{{ w.who }}</b> · {{ w.what }} <small class="muted">since {{ w.since|dmy }} · nudge after {{ w.nudge_days }} d</small></span>
+    <form method="post" action="/pipeline/waiting/{{ w.id }}/done"><button class="btn small">✅ Replied</button></form></div>
+{% else %}<p class="muted">Nothing pending.</p>{% endfor %}
+<form method="post" action="/pipeline/waiting/add" class="card">
+  <div class="row">
+    <div><label>Who</label><input type="text" name="who" required></div>
+    <div><label>About</label><input type="text" name="what" required></div>
+  </div>
+  <div class="row">
+    <div><label>Since</label><input type="date" name="since" value="{{ today|iso }}"></div>
+    <div><label>Nudge after (days)</label><input type="number" name="nudge_days" placeholder="default" min="1"></div>
+  </div>
+  <div class="actions"><button class="btn primary">Track</button></div>
+</form>
+{% endblock %}

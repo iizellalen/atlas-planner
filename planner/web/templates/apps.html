@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}My apps{% endblock %}
+{% block content %}
+<h1>🧩 My apps</h1>
+<p class="muted">Your other apps, read-only: Atlas never writes to them, never reads their keys. Each one is off while its line in <code>.env</code> is empty (docs/guide.md §4).</p>
+<div class="card">
+  {% include "_apps.html" %}
+  <div class="item"><span><b>Apollo</b> <small class="muted">still Phase 0: nothing to connect yet</small><br>
+    <small>When Apollo writes weekly reports or needs your approval, it will show on the Desk.</small></span></div>
+</div>
+<p class="muted">Side projects (Car City…): name a backlog-killer slot after the project in <a href="/settings">Settings</a> and add its repo on <a href="/extras">Extras → GitHub repos</a>; a commit during that slot proposes “done”.</p>
+{% endblock %}

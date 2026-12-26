@@ -1,0 +1,5 @@
+{# Light / dark switch (a cookie per device; works without JavaScript). #}
+<form method="post" action="/theme" hx-boost="false">
+  <input type="hidden" name="theme" value="{{ 'dark' if theme == 'light' else 'light' }}">
+  <button class="btn small">{{ "🌙 Dark theme" if theme == "light" else "☀️ Light theme" }}</button>
+</form>

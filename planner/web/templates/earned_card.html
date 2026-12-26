@@ -1,0 +1,15 @@
+{# Today's ONE block (replaces "Next up" on the Desk) #}
+<div class="tblock" style="--k:{{ main.kind|color }}">
+  <div class="row between"><span class="when">🌱 Just one thing today · {{ main.start|hhmm }} · {{ main.minutes|minutes }}</span>
+    {% if e.level is not none %}<a href="/earned"><small>days are {{ e.level|minutes }} for now</small></a>{% endif %}</div>
+  <div class="what">{{ main.title }}</div>
+  <div class="step"><span aria-hidden="true">👉</span><span>{{ main.tiny_step or "Open what you need." }}</span></div>
+  <div class="actions">
+    {% if main.started_at %}<a class="btn primary" href="/blocks/{{ main.id }}">▶ Continue</a>
+    {% else %}<form method="post" action="/blocks/{{ main.id }}/start"><button class="btn primary">▶ Start</button></form>{% endif %}
+    <a class="btn" href="/blocks/{{ main.id }}">Details</a>
+    <a class="btn ghost" href="/now">⚡ Motivated now</a>
+    <a class="btn ghost" href="/overwhelmed">🫠 Overwhelmed</a>
+  </div>
+  {% if rest %}<small class="muted">Optional after that: {% for b in rest %}{{ b.title }} ({{ b.start|hhmm }}){{ ", " if not loop.last }}{% endfor %}</small>{% endif %}
+</div>

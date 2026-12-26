@@ -1,0 +1,61 @@
+{# The question part of a revision block (GET /prove/block/ID). #}
+{% macro text(t) %}<div style="white-space:pre-wrap; overflow-wrap:anywhere; margin:8px 0">{{ t }}</div>{% endmacro %}
+{% macro ask(label, cls) %}<form method="post" action="/prove/block/{{ b.id }}"><button class="btn {{ cls }}">{{ label }}</button></form>{% endmacro %}
+{% if state in ("writing", "checking") %}
+<div class="card flat" style="margin-top:12px" hx-get="/prove/block/{{ b.id }}" hx-trigger="load delay:3s" hx-target="this" hx-swap="outerHTML">
+  {% if state == "writing" %}<b>✍️ Writing your question…</b><p class="muted">Get a sheet of paper and a pen.</p>
+  {% else %}<b>🔎 Checking your answer…</b>{% endif %}
+</div>
+{% else %}
+<div class="card flat" style="margin-top:12px">
+  {% if not p %}
+    <b>One question to get going</b>
+    <p class="muted">5 to 10 minutes, on paper. Getting stuck counts too.</p>
+    <div class="actions">{{ ask("Give me one question", "primary") }}</div>
+  {% elif state == "late" %}
+    <b>This is taking too long.</b>
+    <div class="actions">
+      <form method="post" action="/prove/{{ p.id }}/simple"><button class="btn primary">Give me a simple one</button></form>
+      {{ ask("Try again", "") }}
+    </div>
+  {% else %}
+    <small>Your question · on paper</small>
+    {{ text(p.question) }}
+    {% if state == "ready" %}
+      {% if p.source == "rules" %}<p class="muted">Claude wasn't available, so this one uses your own course.</p>{% endif %}
+      <form method="post" action="/prove/{{ p.id }}/answer">
+        <label for="proof-answer">Your result, or where you got stuck</label>
+        <textarea id="proof-answer" name="answer" rows="3" maxlength="4000" style="width:100%" required></textarea>
+        <div class="actions">
+          <button class="btn primary" name="do" value="check">Check it</button>
+          <button class="btn" name="do" value="stuck" formnovalidate>I'm stuck, show me</button>
+        </div>
+      </form>
+    {% else %}
+      {% if p.answer %}<small>Your answer</small>{{ text(p.answer) }}{% endif %}
+      {% if state == "answered" %}
+        <p><span class="chip">{{ {"solid": "💪 Solid", "partly": "🌓 Partly", "stuck": "🧩 Stuck"}[p.verdict] }}</span></p>
+        {% if p.feedback %}{{ text(p.feedback) }}
+        {% elif p.verdict == "stuck" %}<p>Good, now you know where to look. Read the solution, then redo it from a blank page.</p>{% endif %}
+      {% endif %}
+      <small>Solution</small>
+      {{ text(solution) }}
+      {% if state == "selfcheck" %}
+        <p>Compare with your sheet. How was it?</p>
+        <form method="post" action="/prove/{{ p.id }}/verdict" class="actions">
+          <button class="btn" name="verdict" value="solid">💪 Solid</button>
+          <button class="btn" name="verdict" value="partly">🌓 Partly</button>
+          <button class="btn" name="verdict" value="stuck">🧩 Stuck</button>
+        </form>
+      {% else %}
+        {% if change %}
+          <form method="post" action="/prove/{{ p.id }}/confidence" class="row">
+            <span>Confidence {{ change[0] or "not rated" }} → {{ change[1] }}?</span><button class="btn small primary">Apply</button>
+          </form>
+        {% elif p.confidence_after %}<p class="muted">Confidence {{ p.confidence_before or "not rated" }} → {{ p.confidence_after }} ✓</p>{% endif %}
+        {% if not b.result %}<div class="actions">{{ ask("Another question", "small") }}</div>{% endif %}
+      {% endif %}
+    {% endif %}
+  {% endif %}
+</div>
+{% endif %}

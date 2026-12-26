@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Grades{% endblock %}
+{% block content %}
+<h1>🧮 Grades</h1>
+<p class="muted">Average under {{ weak }}/20 → that subject's tasks get ×1.25 in the plan; a high coefficient adds up to ×1.25 more. Grades only ever add time.</p>
+{% for x in subjects %}
+  <div class="item"><span><b>{{ x.subject }}</b> · {{ x.average }}/20 · coef {{ x.coefficient }} · {{ x.count }} mark(s)</span>
+    <span>{{ "×%.2f"|format(x.multiplier) if x.multiplier > 1 else "—" }}</span></div>
+{% else %}<p class="muted">No grade yet.</p>{% endfor %}
+<h2>Add a grade</h2>
+<form method="post" action="/grades/add" class="card">
+  <div class="row">
+    <div><label>Subject</label><input type="text" name="subject" placeholder="Physique" required></div>
+    <div><label>/20</label><input type="number" name="value" step="0.25" min="0" max="20" required></div>
+    <div><label>Coef</label><input type="number" name="coefficient" value="1" step="0.5" min="0.5"></div>
+  </div>
+  <div class="row">
+    <div><label>What</label><input type="text" name="label" placeholder="DS 2"></div>
+    <div><label>Date</label><input type="date" name="day" value="{{ today|iso }}"></div>
+  </div>
+  <div class="actions"><button class="btn primary">Save</button></div>
+</form>
+{% for g in rows %}
+  <div class="item"><span>{{ g.day|dmy }} · {{ g.subject }} {{ g.label }} · {{ g.value }}/20 (×{{ g.coefficient }})</span>
+    <form method="post" action="/grades/{{ g.id }}/delete"><button class="btn small">Delete</button></form></div>
+{% endfor %}
+{% endblock %}

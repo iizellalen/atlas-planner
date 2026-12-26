@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Reply draft{% endblock %}
+{% block content %}
+<small><a href="/inbox">← Inbox</a></small>
+<h1>✍️ Reply draft</h1>
+<p class="muted">To: {{ e.sender }} · Re: {{ e.subject }}{% if from_llm %} · written by the LLM — check it{% endif %}</p>
+<textarea rows="9" style="width:100%">{{ text }}</textarea>
+<div class="actions">
+  <a class="btn primary" href="{{ mailto }}">Open in Mail</a>
+  <form method="post" action="/pipeline/waiting/add">
+    <input type="hidden" name="who" value="{{ e.sender }}"><input type="hidden" name="what" value="{{ e.subject }}">
+    <button class="btn">⏳ Track “waiting for reply”</button></form>
+</div>
+<p class="muted">Atlas never sends email. “Open in Mail” fills a new message in your mail app; you edit and press Send there.</p>
+{% endblock %}

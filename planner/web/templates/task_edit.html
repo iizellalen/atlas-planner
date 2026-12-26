@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}{{ t.title }}{% endblock %}
+{% block content %}
+<a class="btn small ghost" href="/tasks">← Tasks</a>
+<h1>{{ t.title }}</h1>
+<p class="muted">{{ t.category|label }}{% if t.subject %} · {{ t.subject }}{% endif %} · carried ×{{ t.carry_count }} · from {{ t.source }}</p>
+
+<form method="post" action="/tasks/{{ t.id }}" style="max-width:780px">
+  <div class="card">
+    <h2>What</h2>
+    <label for="e-title">Title</label><input id="e-title" name="title" value="{{ t.title }}" required>
+    <div class="fields">
+      <div><label for="e-subject">Subject</label><select id="e-subject" name="subject"><option value=""></option>
+        {% for x in subjects + ["Autre"] %}<option {% if x == t.subject %}selected{% endif %}>{{ x }}</option>{% endfor %}</select></div>
+      <div><label for="e-cat">Category</label><select id="e-cat" name="category">{% for c in CATEGORIES %}<option value="{{ c }}" {% if c == t.category %}selected{% endif %}>{{ c|label }}</option>{% endfor %}</select></div>
+      <div><label for="e-status">Status</label><select id="e-status" name="status">{% for x in statuses %}<option {% if x == t.status %}selected{% endif %}>{{ x }}</option>{% endfor %}</select></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>When and how long</h2>
+    <div class="fields">
+      <div><label for="e-dl">Deadline (empty = none)</label><input id="e-dl" type="date" name="deadline" value="{{ deadline|iso }}"></div>
+      <div><label for="e-prio">Priority</label><select id="e-prio" name="priority">{% for p in [4, 3, 2, 1] %}<option value="{{ p }}" {% if p == t.base_priority %}selected{% endif %}>{{ PRIORITY_LABELS[p] }}</option>{% endfor %}</select></div>
+      <div><label for="e-est">Estimate (min)</label><input id="e-est" type="number" name="est" value="{{ t.est_minutes }}" min="5" max="1200" step="5"></div>
+      <div><label for="e-rem">Remaining (min)</label><input id="e-rem" type="number" name="remaining" value="{{ t.remaining_minutes }}" min="0" max="1200" step="5"></div>
+    </div>
+    <label class="inline"><input type="checkbox" name="committed" value="1" {% if t.committed %}checked{% endif %}> 🪨 Big rock this week (×1.5)</label>
+  </div>
+
+  <div class="card">
+    <h2>Getting started</h2>
+    <label for="e-tiny">First tiny step (≤ 5 min)</label>
+    <div class="capture"><input id="e-tiny" name="tiny" value="{{ suggested or t.tiny_step }}">
+      <button class="btn small" formaction="/tasks/{{ t.id }}/tiny" formnovalidate>💡 Suggest</button></div>
+    {% if suggested %}<p class="hint">Suggestion{{ " from the LLM" if suggested_llm else "" }}: press Save to keep it.</p>{% endif %}
+    <label for="e-low">Low-energy version</label><input id="e-low" name="low" value="{{ t.low_energy_version }}">
+    <details><summary>Goal #tag</summary>
+      <label for="e-goal">Counts toward a goal</label>
+      <input id="e-goal" name="goal_tag" value="{{ t.goal_tag or '' }}" list="goal-tags" placeholder="cs50">
+      <datalist id="goal-tags">{% for g in goal_tags %}<option value="{{ g }}">{% endfor %}</datalist>
+    </details>
+  </div>
+
+  <div class="sticky-save actions"><button class="btn primary">Save</button><a class="btn" href="/tasks">Cancel</a></div>
+</form>
+{% endblock %}

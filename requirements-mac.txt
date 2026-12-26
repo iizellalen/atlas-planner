@@ -1,0 +1,2 @@
+# Mac-only extras (Apple Reminders / Calendar). Install: .venv/bin/pip install -r requirements-mac.txt
+pyobjc-framework-EventKit>=10.0

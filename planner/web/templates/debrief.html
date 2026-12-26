@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Rejection debrief{% endblock %}
+{% block content %}
+<h1>🔍 Rejection debrief</h1>
+<p class="muted">A no at this stage is common, and it says nothing about what you can do. Two minutes here makes the next one better.</p>
+
+<div class="card">
+  <b>{{ pats.headline }}</b>
+  {% if pats.lines %}<ul>{% for l in pats.lines %}<li>{{ l }}</li>{% endfor %}</ul>{% endif %}
+</div>
+
+{% if fix %}
+<div class="card">
+  <small class="muted">Next fix</small><br>
+  <b>{{ fix.title }}</b> <span class="chip">{{ fix.minutes }} min</span><br>
+  <small>{{ fix.why }}</small>
+  <div class="actions">
+    {% if fix_task %}<span class="chip st-planned">In your tasks</span>
+    {% else %}<form method="post" action="/debrief/fix"><button class="btn primary">Add this task</button></form>{% endif %}
+    {% if fix.link %}<a class="btn" href="{{ fix.link }}">Practise now</a>{% endif %}
+  </div>
+</div>
+{% endif %}
+
+{% include "debrief_read.html" %}
+
+{% if mails %}
+<h2>Maybe a rejection</h2>
+<p class="muted">Mails that look like a no or an update. Nothing is logged until you do it.</p>
+{% for e in mails %}
+<div class="item"><span><b>{{ e.subject or "(no subject)" }}</b><br><small class="muted">{{ e.sender }} · {{ e.day|dmy }}</small></span>
+  <a class="btn small" href="/debrief?mail={{ e.id }}#log">Log it</a></div>
+{% endfor %}
+{% endif %}
+
+<h2 id="log">Log a rejection</h2>
+<form method="post" action="/debrief/log" class="card">
+  <div class="row">
+    <div><label for="log-org">Organisation</label><input id="log-org" type="text" name="org" required maxlength="120" value="{{ pre.org if pre else '' }}"></div>
+    <div><label for="log-prog">Programme</label><input id="log-prog" type="text" name="programme" maxlength="160" placeholder="Spring week"></div>
+  </div>
+  <div class="row">
+    <div><label for="log-on">Date of the no</label><input id="log-on" type="date" name="on" max="{{ today|iso }}" value="{{ (pre.on if pre and pre.on else today)|iso }}"></div>
+    <div><label for="log-stop">Stopped at</label><select id="log-stop" name="stopped_at"><option value="">Not sure</option>
+      {% for k, lab in stops.items() %}<option value="{{ k }}">{{ lab }}</option>{% endfor %}</select></div>
+  </div>
+  <div class="actions"><button class="btn{{ ' primary' if pre }}">Log it</button></div>
+</form>
+
+<h2>Applications</h2>
+<datalist id="cv-versions">{% for c in cvs %}<option value="{{ c }}"></option>{% endfor %}</datalist>
+{% for r in rows %}
+<details class="card" id="app-{{ r.id }}" {{ "open" if r.id == open_id }}>
+  <summary><b>{{ r.org }}</b>{% if r.programme %} · {{ r.programme }}{% endif %} <span class="chip">{{ stages.get(r.stage, r.stage) }}</span>
+    {% if r.stopped_at %}<span class="chip">{{ stops.get(r.stopped_at, r.stopped_at) }}</span>{% endif %}</summary>
+  {% if r.rejected and r.stage != "rejected" %}
+  <form method="post" action="/debrief/apps/{{ r.id }}/rejected"><button class="btn small">Set the stage to rejected</button></form>
+  {% endif %}
+  <form method="post" action="/debrief/apps/{{ r.id }}">
+    <div class="row">
+      <div><label>CV version<input type="text" name="cv" list="cv-versions" maxlength="80" value="{{ r.cv }}" placeholder="v1"></label></div>
+      <div><label>Stopped at<select name="stopped_at"><option value="">Not sure / still open</option>
+        {% for k, lab in stops.items() %}<option value="{{ k }}" {{ "selected" if k == r.stopped_at }}>{{ lab }}</option>{% endfor %}</select></label></div>
+    </div>
+    <div class="row">
+      <div><label>Applied on<input type="date" name="applied_on" max="{{ today|iso }}" value="{{ r.applied_on|iso }}"></label></div>
+      <div><label>Rejected on<input type="date" name="rejected_on" max="{{ today|iso }}" value="{{ r.rejected_on|iso }}"></label></div>
+    </div>
+    <label class="inline"><input type="checkbox" name="referral" value="1" {{ "checked" if r.referral }}> I had a referral</label>
+    <label>Note<input type="text" name="note" maxlength="400" value="{{ r.note }}" placeholder="One line"></label>
+    <div class="actions"><button class="btn small">Save</button></div>
+  </form>
+</details>
+{% else %}<p class="muted">No application yet.</p>{% endfor %}
+<p><a href="/pipeline">All applications and stages</a></p>
+{% endblock %}

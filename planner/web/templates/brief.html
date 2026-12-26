@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<h1>{{ title }}</h1>
+<div class="card">{% for line in lines %}<p>{{ line }}</p>{% else %}<p class="muted">Nothing to tell you right now.</p>{% endfor %}</div>
+<div class="actions"><a class="btn primary" href="/">🗂️ Desk</a><a class="btn" href="/inbox">Inbox</a></div>
+{% endblock %}

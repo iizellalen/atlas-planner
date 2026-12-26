@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% import "_charts.html" as ch %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<h1>Dashboard</h1>
+{% set cur = d.weeks[-1] %}
+{% set labels = [] %}{% for w in d.weeks %}{% set _ = labels.append("%02d/%02d"|format(w.week_start.day, w.week_start.month)) %}{% endfor %}
+
+<div class="stats">
+  <div class="stat hero-stat" title="Median minutes between a block's planned start and pressing ✅ Started">
+    <small>Start latency (this week)</small><b>{{ "%.0f min"|format(cur.latency_median) if cur.latency_median is not none else "—" }}</b>
+    <small>{{ cur.started }} start(s) measured · lower = easier to start</small></div>
+  <div class="stat"><small>Start rate (this week)</small><b>{{ "%.0f%%"|format(cur.start_rate * 100) if cur.start_rate is not none else "—" }}</b><small>🟡 Half counts as a start</small></div>
+  <div class="stat"><small>Gym this week</small><b>{{ cur.gym_done }}</b></div>
+  <div class="stat" title="New carry-overs (🟡 + ❌) this week vs last week"><small>Snowball meter</small>
+    <b>{{ d.snowball[0] }} <small>vs {{ d.snowball[1] }} last wk</small></b>
+    <small>{{ "📉 shrinking" if d.snowball[0] < d.snowball[1] else ("📈 growing" if d.snowball[0] > d.snowball[1] else "= same") }}</small></div>
+</div>
+
+<div class="grid2">
+<section>
+  {{ ch.cols("Start latency per week (min)", labels|zip(d.weeks|map(attribute="latency_median")|list)|list, " min", invert_note="lower is better") }}
+  {% set rates = [] %}{% for w in d.weeks %}{% set _ = rates.append(w.start_rate * 100 if w.start_rate is not none else none) %}{% endfor %}
+  {{ ch.cols("Start rate per week", labels|zip(rates)|list, "%") }}
+  {{ ch.cols("Carry-overs per week (🟡 + ❌)", labels|zip(d.weeks|map(attribute="carried")|list)|list, "", invert_note="lower is better") }}
+  {{ ch.cols("Gym sessions per week", labels|zip(d.weeks|map(attribute="gym_done")|list)|list) }}
+  {% set hrs = [] %}{% for w in d.weeks %}{% set _ = hrs.append(w.work_minutes / 60) %}{% endfor %}
+  {{ ch.cols("Real study hours per week", labels|zip(hrs)|list, " h", "%.1f") }}
+</section>
+
+<section>
+  <h2>Best start hours</h2>
+  {% for h, rate, n in d.best_hours %}<p>🕗 <b>{{ "%02d:00"|format(h) }}</b> — you start {{ "%.0f%%"|format(rate * 100) }} of blocks <small>({{ n }} blocks)</small></p>
+  {% else %}<p class="muted">Needs a few more check-ins.</p>{% endfor %}
+
+  <h2>Real time ÷ estimate</h2>
+  {% for k, v in d.ratios|dictsort %}<p>{{ k or "—" }}: <b>×{{ v }}</b> <small>{{ "takes longer than planned" if v > 1 else "faster than planned" }}</small></p>
+  {% else %}<p class="muted">After 3 finished tasks in a subject.</p>{% endfor %}
+
+  <h2>Revision coverage</h2>
+  {% for ex, done, total in d.coverage %}
+    <div class="row between"><small>{{ ex.title }} · {{ ex.date|day }}</small><small>{{ done }}/{{ total }} sessions</small></div>
+    {{ m.bar(done / total if total else 0, "#A855F7") }}
+  {% else %}<p class="muted">No upcoming exam with topics.</p>{% endfor %}
+
+  <h2>Habits — never miss twice</h2>
+  {% for hb in d.habits %}
+    <p><b>{{ hb.name }}</b>: {{ hb.streak }}-week streak{% if hb.repaired %} (repaired ✓){% endif %}<br>
+      <span class="dots" title="oldest → newest">{% for hit in hb.weeks_hit %}<span class="{{ 'hit' if hit else 'miss' }}">{{ "●" if hit else "○" }}</span>{% endfor %}</span>
+      <small>● hit · ○ missed</small></p>
+  {% else %}<p class="muted">Gym target and backlog slots appear here.</p>{% endfor %}
+
+  <h2>Courses</h2>
+  {% for cl in d.courses %}
+    <div class="row between"><small>{{ cl.course.name }}{% if cl.course.status == "queued" %} · queued{% endif %}</small>
+      <small>{{ "%.0f%%"|format(cl.fraction * 100) }}{% if cl.ratio != 1 %} · real speed ×{{ cl.ratio }}{% endif %} · finish ≈ {{ cl.finish|dmy }}</small></div>
+    {{ m.bar(cl.fraction, "#14B8A6") }}
+  {% else %}<p class="muted">No self-paced course.</p>{% endfor %}
+
+  <h2>Debt (carried ≥ 2×)</h2>
+  {% for t in d.debt %}<p>• {{ t.title }} <small>— carried ×{{ t.carry_count }}, {{ t.remaining_minutes|minutes }} left</small></p>
+  {% else %}<p class="muted">No debt. 🎉</p>{% endfor %}
+
+  <h2>Screen time</h2>
+  <p class="muted">Average per day, from iPhone Settings → Screen Time (typed in by you).</p>
+  {% set sv = [] %}{% for ws, v in d.screen %}{% set _ = sv.append(v / 60 if v is not none else none) %}{% endfor %}
+  {{ ch.cols("Screen time per day (h)", labels|zip(sv)|list, " h", "%.1f", invert_note="lower is better") }}
+  <form method="post" action="/dashboard/screen-time" class="row">
+    <input type="hidden" name="ws" value="{{ this_ws|iso }}">
+    <input type="number" name="minutes" placeholder="minutes / day this week" min="0" max="1440" style="max-width:220px" inputmode="numeric">
+    <button class="btn small">Save</button>
+  </form>
+</section>
+</div>
+{% endblock %}

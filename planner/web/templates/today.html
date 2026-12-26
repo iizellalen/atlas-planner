@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Today{% endblock %}
+{% block content %}
+<div class="toolbar">
+  <div class="left"><h1 style="margin:0">{{ WEEKDAYS_FULL[today.weekday()] }} {{ today.day }} {{ today.strftime("%B") }}</h1></div>
+  <div class="right">
+    <a class="btn" href="/now">⚡ I'm motivated NOW</a>
+    <a class="btn" href="/overwhelmed">🫠 I'm overwhelmed</a>
+  </div>
+</div>
+{% if pending_exam %}<div class="flash warn">📝 Possible exam detected in your timetable: <a href="/exams">confirm it</a>.</div>{% endif %}
+{% if ade_missing %}<div class="flash warn">ADE isn't connected yet: add <code>ADE_ICS_URL=</code> to your <code>.env</code> (see docs/guide.md).</div>{% endif %}
+
+<div class="dash">
+<section>
+  <div class="sec-head"><h2>Next block</h2>{% if upcoming %}<small>{{ "now" if upcoming[0].start <= now else upcoming[0].start|dt }}</small>{% endif %}</div>
+  {% if upcoming %}
+    {% set b = upcoming[0] %}
+    <div class="tblock" style="--k:{{ b.kind|color }}">
+      <span class="when">{{ b.start|hhmm }} – {{ b.end|hhmm }} · {{ b.minutes|minutes }} · {{ b.kind|label }}{% if b.energy == "campus" %} · 📍 on campus{% endif %}</span>
+      <div class="what">{{ b.title }}</div>
+      <div class="step"><span aria-hidden="true">👉</span><span><small>First tiny step (≤ 5 min)</small><br>{{ b.tiny_step or "Open what you need." }}</span></div>
+      {% if b.task and b.task.low_energy_version %}<p class="muted">Low on energy? {{ b.task.low_energy_version }}</p>{% endif %}
+      <div class="actions">
+        {% if b.started_at %}<a class="btn primary" href="/blocks/{{ b.id }}">▶ Started {{ b.started_at|hhmm }}: focus timer</a>
+        {% else %}<form method="post" action="/blocks/{{ b.id }}/start"><button class="btn primary">✅ Started</button></form>{% endif %}
+        <a class="btn" href="/blocks/{{ b.id }}">Details</a>
+      </div>
+    </div>
+    {% if upcoming[1:] %}<div class="sec-head"><h2>After that</h2></div>{% endif %}
+    {% for b2 in upcoming[1:] %}
+      <a href="/blocks/{{ b2.id }}" class="lrow" style="color:inherit; text-decoration:none; border-left-color:{{ b2.kind|color }}">
+        <div class="body"><div class="title">{{ b2.title }}</div>
+          <div class="meta">{% if (b2.start|ldate) != today %}{{ b2.start|day }} {% endif %}{{ b2.start|hhmm }}–{{ b2.end|hhmm }} · {{ b2.kind|label }} · {{ b2.minutes|minutes }}</div></div>
+        {{ m.status(None) }}
+      </a>
+    {% endfor %}
+  {% else %}
+    <div class="card empty"><span class="ico" aria-hidden="true">🌤️</span><b>No block coming up</b>Generate and approve a week first.
+      <br><a class="btn primary" href="/week">Plan the week</a></div>
+  {% endif %}
+
+  {% if ifs %}
+    <div class="sec-head"><h2>Your if-then plans</h2></div>
+    <div class="card flat">{% for it in ifs %}<p>🔁 {{ it.text() }}</p>{% endfor %}</div>
+  {% endif %}
+
+  <div class="sec-head"><h2>Quick capture</h2></div>
+  <form method="post" action="/capture" class="capture">
+    <input type="hidden" name="back" value="/today">
+    <label for="cap" class="sr">Quick capture</label>
+    <input id="cap" name="text" placeholder="Physique DM due Fri ~2h · appeler la banque demain 15min" autocomplete="off">
+    <button class="btn primary small">Add</button>
+  </form>
+</section>
+
+<section>
+  <div class="sec-head"><h2>Today</h2></div>
+  <div class="card">
+  {% if timeline %}
+    <ol class="tl">
+    {% for it in timeline %}
+      {% set k = "var(--class)" if it.kind == "class" else it.kind|color %}
+      <li class="tl-row{{ ' past' if it.end <= now }}{{ ' now' if it.start <= now and now < it.end }}{{ ' done' if it.result == 'done' }}" style="--k:{{ k }}">
+        <span class="tl-time">{{ it.start|hhmm }}</span><span class="tl-rail" aria-hidden="true"></span>
+        <div class="tl-card{{ ' class' if it.kind == 'class' }}" style="--k:{{ k }}">
+          <div><div class="name">{{ it.title }}</div><div class="sub">{{ it.start|hhmm }}–{{ it.end|hhmm }}{% if it.sub %} · {{ it.sub }}{% endif %}</div></div>
+          {% if it.kind != "class" %}{{ m.status(it.result) }}{% endif %}
+        </div>
+      </li>
+    {% endfor %}
+    </ol>
+  {% else %}<div class="empty"><span class="ico" aria-hidden="true">🗓️</span><b>Nothing on the calendar today</b></div>{% endif %}
+  {% if commute %}<p class="muted">🚋 {{ commute[0]|hhmm }}–{{ commute[1]|hhmm }} ride home: {{ commute[2] or "rest your eyes" }}</p>{% endif %}
+  {% if leisure %}<p>🎮 Guilt-free leisure earned today: <b>{{ leisure|minutes }}</b></p>{% endif %}
+  </div>
+
+  <div class="sec-head"><h2>Coming up</h2></div>
+  {% for ex, days in exams %}<div class="lrow" style="border-left-color:var(--exam)"><div class="body"><div class="title">📝 {{ ex.title }}</div></div>
+    <span class="chip st-exam">in {{ days }} d</span></div>{% endfor %}
+  {% for t in soon %}<div class="lrow" style="border-left-color:var(--warn)"><div class="body"><div class="title">⏰ {{ t.title }}</div><div class="meta">due {{ t.deadline|dt }}</div></div></div>{% endfor %}
+  {% if not exams and not soon %}<p class="muted">No exam or deadline in the next days.</p>{% endif %}
+</section>
+</div>
+{% endblock %}

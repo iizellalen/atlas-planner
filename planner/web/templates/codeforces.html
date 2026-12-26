@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Codeforces{% endblock %}
+{% block content %}
+<h1>🏁 Codeforces</h1>
+{% if error %}<p class="muted">⚠️ {{ error }}</p>{% endif %}
+{% for c in contests %}
+  <form method="post" action="/codeforces/add" class="item">
+    <span><b>{{ c.name }}</b> <small class="muted">{{ c.start|dt }} · {{ c.minutes|minutes }}</small></span>
+    <input type="hidden" name="id" value="{{ c.id }}"><input type="hidden" name="name" value="{{ c.name }}">
+    <input type="hidden" name="start" value="{{ c.start.timestamp()|int }}"><input type="hidden" name="minutes" value="{{ c.minutes }}">
+    <button class="btn small">+ Add</button>
+  </form>
+{% else %}{% if not error %}<p class="muted">No upcoming contest.</p>{% endif %}{% endfor %}
+<p class="muted">Adding = fixed event on your calendar + an “Upsolve” task planned in the 3 days after.
+Set your handle on <a href="/extras">Extras</a> to get practice blocks marked done from your submissions.</p>
+{% endblock %}

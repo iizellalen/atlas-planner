@@ -1,0 +1,11 @@
+{# One row per connected app (More card and the My apps page). #}
+  {% for a in apps %}
+  <div class="item"><span><b>{% if a.url %}<a href="{{ a.url }}">{{ a.name }}</a>{% else %}{{ a.name }}{% endif %}</b> <small class="muted">{{ a.what }}</small><br>
+    <small>{% if not a.path_set %}Off: set <code>{{ a.env }}</code> in .env (docs/guide.md §4)
+    {% elif a.last %}{{ "✅" if a.status.ok else "❌" }} last read {{ a.last|dt }} · {{ a.status.msg }}{% if a.note %} · {{ "⚠️ " if a.stale }}{{ a.note }}{% endif %}
+    {% else %}not read yet{% endif %}{% if a.fed is defined and a.path_set %}<br>This week: {{ a.fed }}{% endif %}</small></span>
+    {% if a.path_set %}<span class="row">
+      <form method="post" action="/apps/{{ a.key }}"><label class="inline"><input type="checkbox" name="on" value="1" {% if a.on %}checked{% endif %} onchange="this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit()"> on</label></form>
+      {% if a.on %}<form method="post" action="/apps/{{ a.key }}"><button class="btn small" name="read" value="1">Read now</button></form>{% endif %}
+    </span>{% endif %}</div>
+  {% endfor %}

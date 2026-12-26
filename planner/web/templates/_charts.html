@@ -1,0 +1,25 @@
+{#
+  Tiny charts in plain HTML/CSS (no chart library).
+  cols(title, points, unit, fmt): a single-series column chart, one column per week.
+    points = list of (label, value or none). Hover a column = exact value (title tooltip).
+    A <details> table gives the same numbers as text (accessibility).
+#}
+{% macro cols(title, points, unit="", fmt="%.0f", invert_note="") -%}
+{% set vals = points|map(attribute=1)|reject("none")|list %}
+{% set top = (vals|max if vals else 1) or 1 %}
+<div class="chart">
+  <div class="row between"><b>{{ title }}</b>{% if invert_note %}<small>{{ invert_note }}</small>{% endif %}</div>
+  <div class="cols" role="img" aria-label="{{ title }}">
+    {% for label, v in points %}
+      <div class="col" title="{{ label }}: {{ (fmt|format(v)) ~ unit if v is not none else 'no data' }}">
+        <div class="val">{% if loop.last and v is not none %}{{ fmt|format(v) }}{{ unit }}{% endif %}</div>
+        <div class="bar-v {% if v is none %}empty{% endif %}" style="height:{{ ((v or 0) / top * 100)|round(0) }}%"></div>
+        <small>{{ label }}</small>
+      </div>
+    {% endfor %}
+  </div>
+  <details><summary>table</summary>
+    <table class="tbl">{% for label, v in points %}<tr><td>{{ label }}</td><td>{{ (fmt|format(v)) ~ unit if v is not none else "—" }}</td></tr>{% endfor %}</table>
+  </details>
+</div>
+{%- endmacro %}

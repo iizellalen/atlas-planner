@@ -1,0 +1,83 @@
+{# Week page: tray under the grid, quick-add / place popover, tray "+" form, confirm bar, toast.
+   Behaviour: static/week-board.js. Every save goes through the server validator (services/board.py). #}
+{% set sections = [("reminders", "🔔", "Reminders"), ("courses", "🎓", "Courses"), ("tasks", "✅", "Tasks")] %}
+{% set kcol = {"reminders": "admin", "courses": "course", "tasks": "homework"} %}
+<details class="card tray" id="tray" open>
+  <summary>🧺 Tray <small class="muted">· drag a row onto the week, or click it to pick a time</small></summary>
+  <div class="tray-cols">
+  {% for key, ico, label in sections %}
+    {% set rows = tray[key] %}
+    <section class="tray-sec" aria-label="{{ label }}">
+      <div class="tray-head">
+        <h3>{{ ico }} {{ label }} <small class="num muted">{{ rows|rejectattr("placed")|list|length }}</small></h3>
+        <button type="button" class="btn small ghost tray-plus" data-section="{{ key }}" aria-label="Add to {{ label }}">+</button>
+      </div>
+      {% for r in rows %}
+        <div class="tray-row{{ ' placed' if r.placed }}" style="--k:{{ kcol[key]|color }}"
+             {% if not r.placed %}tabindex="0" role="button" data-item="task:{{ r.task_id }}" data-minutes="{{ r.minutes }}" data-title="{{ r.name }}"
+             aria-label="{{ r.label }}. Drag onto the week or press Enter to pick a time."{% endif %}>
+          <span class="t">{{ r.title }}{% if r.parts > 1 %} <b class="num">{{ r.part }}/{{ r.parts }}</b>{% endif %}</span>
+          <span class="m num">{% if r.placed %}✓ placed{% else %}~{{ r.minutes|minutes }}{% if r.estimated %} <small>(est.)</small>{% endif %}{% endif %}</span>
+          {% if r.deadline and not r.placed %}<span class="d">due {{ r.deadline|dt }}</span>{% endif %}
+        </div>
+      {% else %}
+        <p class="hint">Nothing waiting.</p>
+      {% endfor %}
+    </section>
+  {% endfor %}
+  </div>
+</details>
+
+{# --- quick-add / place-at-a-time popover ------------------------------------------------ #}
+<dialog id="qa" class="pop" aria-labelledby="qa-title" hx-boost="false">
+  <form method="dialog" id="qa-form">
+    <h3 id="qa-title">Add at <span data-when></span></h3>
+    <input type="hidden" name="item">
+    <div class="qa-new">
+      <label for="qa-t">Title</label>
+      <input id="qa-t" name="title" maxlength="300" autocomplete="off" placeholder="Email the prof · DM physique ex. 3">
+      <div class="fields">
+        <div><label for="qa-k">Type</label>
+          <select id="qa-k" name="category">{% for c in CATEGORIES if c not in ("gym", "backlog") %}<option value="{{ c }}" {% if c == "other" %}selected{% endif %}>{{ c|label }}</option>{% endfor %}</select></div>
+        <div><label for="qa-m">Minutes <small data-est></small></label>
+          <input id="qa-m" name="minutes" type="number" min="5" max="720" step="5" placeholder="auto"></div>
+      </div>
+    </div>
+    <div class="fields qa-when">
+      <div><label for="qa-d">Day</label>
+        <select id="qa-d" name="day">{% for d in week_days %}<option value="{{ d|iso }}">{{ WEEKDAYS_EN[d.weekday()] }} {{ d.day }}</option>{% endfor %}</select></div>
+      <div><label for="qa-s">Start</label><input id="qa-s" name="start" type="time" step="300" required></div>
+    </div>
+    <p class="pop-err" role="alert" hidden></p>
+    <div class="actions"><button class="btn primary small" value="save">Save ↵</button><button class="btn small ghost" value="cancel" formnovalidate>Cancel</button></div>
+  </form>
+</dialog>
+
+{# --- tray "+" form -------------------------------------------------------------------------- #}
+<dialog id="ta" class="pop" aria-labelledby="ta-title" hx-boost="false">
+  <form method="dialog" id="ta-form">
+    <h3 id="ta-title">Add to <span data-section-label></span></h3>
+    <input type="hidden" name="section">
+    <label for="ta-t">Title</label>
+    <input id="ta-t" name="title" maxlength="300" required autocomplete="off">
+    <div class="fields">
+      <div><label for="ta-m">Minutes <small data-est></small></label><input id="ta-m" name="minutes" type="number" min="5" max="720" step="5" placeholder="auto estimate"></div>
+      <div><label for="ta-dl">Deadline</label><input id="ta-dl" name="deadline" type="date"></div>
+      <div><label for="ta-p">Priority</label><select id="ta-p" name="priority">{% for k, v in PRIORITY_LABELS.items() %}<option value="{{ k }}" {% if k == 2 %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+    </div>
+    <div class="fields">
+      <div><label for="ta-d">Day (optional)</label>
+        <select id="ta-d" name="day"><option value="">—</option>{% for d in week_days %}<option value="{{ d|iso }}">{{ WEEKDAYS_EN[d.weekday()] }} {{ d.day }}</option>{% endfor %}</select></div>
+      <div><label for="ta-s">Time (optional)</label><input id="ta-s" name="start" type="time" step="300"></div>
+    </div>
+    <p class="pop-err" role="alert" hidden></p>
+    <div class="actions"><button class="btn primary small" value="save">Add</button><button class="btn small ghost" value="cancel" formnovalidate>Cancel</button></div>
+  </form>
+</dialog>
+
+<div id="board-confirm" class="board-bar" role="alertdialog" aria-live="assertive" hidden>
+  <span data-text></span>
+  <button type="button" class="btn primary small" data-yes>Confirm</button>
+  <button type="button" class="btn small ghost" data-no>Cancel</button>
+</div>
+<div id="board-toast" class="board-bar toast" role="status" aria-live="polite" hidden></div>

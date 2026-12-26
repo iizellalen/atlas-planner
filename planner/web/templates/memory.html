@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Memory{% endblock %}
+{% block content %}
+<h1>🧠 Memory</h1>
+<p class="muted">What Atlas's Claude knows about you. It reads this before every run and chat, and adds what it learns
+(each new fact also shows on the Desk). Edit or delete anything wrong.</p>
+
+{% if proposed %}
+<div class="sec-head"><h2>To keep or reject <span class="count">{{ proposed|length }}</span></h2></div>
+{% for f in proposed %}
+<form method="post" class="card row between">
+  <span>{{ f.text }} {% if f.topic %}{{ m.chip(f.topic) }}{% endif %} <small class="muted">{{ f.source }}</small></span>
+  <span class="actions"><button class="btn small primary" formaction="/memory/{{ f.id }}/keep">Keep</button>
+  <button class="btn small ghost" formaction="/memory/{{ f.id }}/reject">Reject</button></span>
+</form>
+{% endfor %}
+{% endif %}
+
+{% for topic, items in facts.items() %}
+<div class="sec-head"><h2>{{ topic }} <span class="count">{{ items|length }}</span></h2></div>
+{% for f in items %}
+<form method="post" class="card">
+  <textarea name="text" rows="2" aria-label="Fact">{{ f.text }}</textarea>
+  <div class="row between"><small class="muted">{{ f.source }} · {{ f.date }}</small>
+  <span class="actions"><button class="btn small" formaction="/memory/{{ f.id }}/edit">Save</button>
+  <button class="btn small ghost" formaction="/memory/{{ f.id }}/forget">Delete</button></span></div>
+</form>
+{% endfor %}
+{% else %}<div class="card empty"><span class="ico" aria-hidden="true">🧠</span><b>Nothing yet</b>Add a fact below.</div>{% endfor %}
+
+<div class="sec-head"><h2>Add a fact</h2></div>
+<form method="post" action="/memory/add" class="card">
+  <input type="text" name="text" placeholder="e.g. IE revision needs 2 h blocks, 1 h isn't enough" aria-label="Fact">
+  <select name="topic" aria-label="Topic" style="max-width:200px"><option value="">topic…</option>
+    {% for t in topics %}<option>{{ t }}</option>{% endfor %}</select>
+  <div class="actions"><button class="btn primary">Remember</button></div>
+</form>
+
+<div class="sec-head"><h2>Paste notes from claude.ai</h2></div>
+<form method="post" action="/memory/paste" class="card">
+  <textarea name="text" rows="6" placeholder="Paste what matters from your claude.ai chats. Claude turns it into facts you keep or reject."></textarea>
+  <div class="actions"><button class="btn primary">Turn into facts</button></div>
+</form>
+{% endblock %}

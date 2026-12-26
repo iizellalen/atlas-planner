@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Overwhelmed{% endblock %}
+{% block content %}
+<small><a href="/">← Desk</a></small>
+<h1>🫠 I'm overwhelmed</h1>
+<p class="muted">Today becomes just 1–2 essentials. Everything else moves to tomorrow or later this week. Nothing changes until you press the button.</p>
+{% if not blocks %}
+  <div class="card">Nothing left on today's plan. Rest — that's allowed. 🌿</div>
+{% else %}
+  <form method="get" action="/overwhelmed" class="card" id="keepform">
+    <b>Keep today</b>
+    {% for b in blocks %}
+      <label class="inline" style="display:flex"><input type="checkbox" name="k" value="{{ b.id }}" {% if b.id in keep_ids %}checked{% endif %}>
+        {{ b.start|hhmm }} {{ b.title }} <small>· {{ b.minutes|minutes }}{% if b.pinned %} · 📌{% endif %}</small></label>
+    {% endfor %}
+    <input type="hidden" name="picked" value="1"><input type="hidden" name="back" value="{{ back }}">
+    <div class="actions"><button class="btn small">Update preview</button></div>
+  </form>
+  <div class="card">
+    {% for line in plan.lines %}<p>• {{ line }}</p>{% else %}<p>Nothing to move.</p>{% endfor %}
+  </div>
+  {% for w in plan.warnings %}<div class="flash warn">{{ w }}</div>{% endfor %}
+  <form method="post" action="/overwhelmed" class="actions">
+    <input type="hidden" name="keep" value="{{ keep_str }}"><input type="hidden" name="fp" value="{{ fp }}"><input type="hidden" name="back" value="{{ back }}">
+    <button class="btn primary">✅ Do it — keep only these</button><a class="btn" href="{{ back }}">Not now</a>
+  </form>
+{% endif %}
+{% endblock %}

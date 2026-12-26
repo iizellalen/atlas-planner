@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}Jobs{% endblock %}
+{% macro offer(o) %}
+<div class="card" style="padding:12px 14px">
+  <div class="row" style="gap:6px;flex-wrap:wrap">
+    <b>{{ o.company }}</b><span>{{ o.title }}</span>
+    {% if o.deadline %}{% set d = (o.deadline - today).days %}<span class="chip{{ ' st-missed' if d <= 7 }}">{{ "today" if d == 0 else "in " ~ d ~ " days" }}</span>
+    {% else %}<span class="chip">rolling</span>{% endif %}
+    {% if o.status == "starred" %}<span class="chip">⭐</span>{% elif o.status == "added" %}<span class="chip">✅ added</span>{% endif %}
+  </div>
+  <small class="muted">{{ [o.location, o.type, o.start, o.duration]|select|join(" · ") }} · found in {{ o.found_in }}{% if o.source %} ({{ o.source }}){% endif %}</small>
+  <details><summary>Score <b>{{ o.score }}</b> — {{ o.why }}</summary>
+    <small>{% for k, v in o.score_json.items() %}{{ k }} {{ v }}{{ " · " if not loop.last }}{% endfor %}
+    {% if o.eligibility_why %}<br>Eligibility ({{ o.eligibility }}): {{ o.eligibility_why }}{% endif %}</small></details>
+  <div class="actions" style="margin-top:6px">
+    <a class="btn small" href="{{ o.url }}" target="_blank" rel="noopener noreferrer">Open link</a>
+    {% if o.status != "added" %}
+    <form method="post" action="/jobs/offer/{{ o.id }}/add"><button class="btn small primary">Add to applications</button></form>
+    <form method="post" action="/jobs/offer/{{ o.id }}/{{ 'unstar' if o.status == 'starred' else 'star' }}"><button class="btn small ghost">{{ "Unstar" if o.status == "starred" else "⭐ Star" }}</button></form>
+    <form method="post" action="/jobs/offer/{{ o.id }}/hide"><button class="btn small ghost">Hide</button></form>
+    {% endif %}
+  </div>
+</div>
+{% endmacro %}
+{% block content %}
+<h1>💼 Jobs</h1>
+
+<form method="post" action="/jobs/search" class="card" data-to-top>
+  <label for="j-t">Job title</label>
+  <input id="j-t" name="title" required placeholder="quant trader, data science intern, M&A spring week…">
+  <fieldset style="border:0;padding:0;margin:8px 0"><legend>Location</legend>
+    {% for l in get("jobs_locations") %}<label class="inline"><input type="checkbox" name="locations" value="{{ l }}"> {{ l }}</label> {% endfor %}
+  </fieldset>
+  <div class="fields">
+    <div><label for="j-ty">Type</label><select id="j-ty" name="type">{% for t in get("jobs_types") %}<option>{{ t }}</option>{% endfor %}</select></div>
+    <div><label for="j-sf">Start from</label><input id="j-sf" type="month" name="start_from"></div>
+    <div><label for="j-st">Start to</label><input id="j-st" type="month" name="start_to"></div>
+  </div>
+  <details><summary>More</summary>
+    <div class="fields">
+      <div><label for="j-w">Min duration (weeks)</label><input id="j-w" type="number" name="min_weeks" min="0" max="52"></div>
+      <div><label for="j-c">Company type</label><select id="j-c" name="company">
+        {% for c in ["any", "bank", "trading firm", "hedge fund", "tech", "consulting", "startup"] %}<option>{{ c }}</option>{% endfor %}</select></div>
+      <div><label for="j-s">Look in</label><select id="j-s" name="sources">
+        <option value="both">Mail + web</option><option value="mail">Mail only</option><option value="web">Web only</option></select></div>
+    </div>
+    <label class="inline"><input type="checkbox" name="languages" value="FR"> French</label>
+    <label class="inline"><input type="checkbox" name="languages" value="EN"> English</label>
+    <label class="inline"><input type="checkbox" name="open_now" value="1"> Only open now</label>
+  </details>
+  <div class="actions">
+    <button class="btn primary" name="action" value="search" {{ "disabled" if running }}>{{ "⏳ Claude is busy…" if running else "Search" }}</button>
+    <button class="btn" name="action" value="save" {{ "disabled" if running }}>Save search</button>
+  </div>
+  <p class="hint">Claude reads your job mail and free public pages (never logs in). A few minutes; counts toward your Pro limits. Saved searches rerun every night.</p>
+</form>
+
+<div class="card hero">
+  <h2>This week</h2>
+  {% if ov.new_per_search %}<p>New: {% for n, c in ov.new_per_search.items() %}{{ n }} <b>{{ c }}</b>{{ " · " if not loop.last }}{% endfor %}</p>{% endif %}
+  {% if ov.top %}<p><b>Top not yet added:</b></p><ul>{% for o in ov.top %}<li><a href="{{ o.url }}" target="_blank" rel="noopener noreferrer">{{ o.company }} — {{ o.title }}</a> ({{ o.score }})</li>{% endfor %}</ul>{% endif %}
+  {% if ov.deadlines %}<p><b>Deadlines in 14 days:</b> {% for o in ov.deadlines %}{{ o.company }} {{ o.deadline.strftime("%d/%m") }}{{ " · " if not loop.last }}{% endfor %}</p>{% endif %}
+  {% if ov.added %}<p><b>Added to applications:</b> {% for o in ov.added %}{{ o.company }}{{ ", " if not loop.last }}{% endfor %} → <a href="/pipeline">applications</a></p>{% endif %}
+  {% if not (ov.top or ov.deadlines or ov.added) %}<p class="muted">Nothing yet: run a search.</p>{% endif %}
+</div>
+
+{% if cur %}
+<h2>{{ cur.title }}</h2>
+<small class="muted">{{ describe(cur).split("\n")[1:]|join(" · ") }}{% if cur.last_run %} · {{ cur.last_run|dt }}{% endif %} ·
+  {{ {"running": "⏳ running", "ok": "✅ ok", "partial": "⚠️ " ~ cur.last_error, "failed": "❌ " ~ cur.last_error}.get(cur.last_status, "not run yet") }}{% if cur.last_seconds %} · {{ cur.last_seconds|round|int }} s{% endif %}</small>
+{% for o in ok %}{{ offer(o) }}{% else %}<p class="muted">No offer yet{% if cur.last_status == "running" %}: reload in a few minutes{% endif %}.</p>{% endfor %}
+{% if no %}<details><summary>Not eligible ({{ no|length }})</summary>{% for o in no %}{{ offer(o) }}{% endfor %}</details>{% endif %}
+{% if cur.last_status == "partial" %}<details><summary>Claude's raw answer</summary><pre style="white-space:pre-wrap">{{ cur.raw }}</pre></details>{% endif %}
+{% endif %}
+
+<h2>Searches</h2>
+{% for x in searches %}
+<div class="row" style="gap:6px;margin:6px 0;flex-wrap:wrap">
+  <a class="chip" href="/jobs?search={{ x.id }}">{{ "📌 " if x.saved }}{{ x.title }}</a>
+  <small class="muted">{{ x.last_run|dt if x.last_run else "never run" }} · {{ x.last_status or "—" }}</small>
+  <form method="post" action="/jobs/{{ x.id }}/run"><button class="btn small ghost" {{ "disabled" if running }}>Run now</button></form>
+  <form method="post" action="/jobs/{{ x.id }}/{{ 'unsave' if x.saved else 'save' }}"><button class="btn small ghost">{{ "Unsave" if x.saved else "Save" }}</button></form>
+</div>
+{% else %}<p class="muted">None yet.</p>{% endfor %}
+
+<details><summary>Job mail ({{ mail|length }} this week)</summary>
+  {% for e in mail %}
+  <form method="post" action="/inbox/{{ e.id }}/newsletter" class="card" style="padding:10px 14px">
+    <div class="row" style="gap:6px">{% if e.account %}<span class="chip">{{ e.account }}</span>{% endif %}<b>{{ e.subject or "(no subject)" }}</b></div>
+    <small>{{ e.sender }}{% if e.received_at %} · {{ e.received_at|dt }}{% endif %}</small>
+    <button class="btn small ghost" name="value" value="other">Not job mail</button>
+  </form>
+  {% else %}<p class="muted">No job mail in the last 7 days.</p>{% endfor %}
+</details>
+
+<details id="profile"><summary>Your profile (for fit and eligibility)</summary>
+  <form method="post" action="/jobs/profile">
+    {% if draft %}<p class="hint">⚠️ Below is Claude's draft: read it, change it, then Save. Nothing is used until you save.</p>{% endif %}
+    <textarea name="text" rows="14" aria-label="Profile" style="width:100%">{{ draft or profile }}</textarea>
+    <div class="actions">
+      <button class="btn primary" name="action" value="save">Save</button>
+      <button class="btn" name="action" value="build" {{ "disabled" if running }}>Import (Claude writes a draft)</button>
+    </div>
+    <p class="hint">Import reads your CV and LinkedIn PDFs (paths below), your memory, courses, exams, GitHub repos and Resources sections.</p>
+  </form>
+</details>
+
+<details id="settings"><summary>Settings</summary>
+  <form method="post" action="/jobs/settings">
+    <label class="inline"><input type="checkbox" name="jobs_enabled" value="1" {% if get("jobs_enabled") %}checked{% endif %}> Rerun saved searches every night (from {{ get("jobs_night_time") }}, before 07:00)</label>
+    <div class="fields">
+      <div><label for="s-m">Saved searches per night</label><input id="s-m" type="number" name="jobs_max_per_night" value="{{ get('jobs_max_per_night') }}" min="0" max="10"></div>
+      {% for k, v in get("jobs_weights").items() %}<div><label for="s-{{ k }}">Weight: {{ k }}</label><input id="s-{{ k }}" type="number" name="w_{{ k }}" value="{{ v }}" min="0" max="100"></div>{% endfor %}
+    </div>
+    <label for="s-l">Locations (comma-separated)</label><input id="s-l" name="jobs_locations" value="{{ get('jobs_locations')|join(', ') }}">
+    <label for="s-t">Types (comma-separated)</label><input id="s-t" name="jobs_types" value="{{ get('jobs_types')|join(', ') }}">
+    <label for="s-cv">CV (PDF path)</label><input id="s-cv" name="jobs_cv_path" value="{{ get('jobs_cv_path') }}" placeholder="/Users/you/Documents/CV.pdf">
+    <label for="s-li">LinkedIn PDF path</label><input id="s-li" name="jobs_linkedin_pdf_path" value="{{ get('jobs_linkedin_pdf_path') }}" placeholder="LinkedIn → Profile → More → Save to PDF">
+    <div class="actions"><button class="btn primary">Save</button></div>
+  </form>
+</details>
+{% endblock %}

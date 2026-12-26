@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Markets crunch{% endblock %}
+{% block content %}
+<h1>📈 {{ "Weekly" if kind == "weekly" else "Daily" }} markets crunch</h1>
+<div class="row" style="gap:6px;margin-bottom:12px">
+  <a class="btn small{{ ' primary' if kind == 'daily' }}" href="/crunch">Daily</a>
+  <a class="btn small{{ ' primary' if kind == 'weekly' }}" href="/crunch?kind=weekly">Weekly</a>
+  <form method="post" action="/crunch/run"><input type="hidden" name="kind" value="{{ kind }}">
+    <button class="btn small" {{ "disabled" if running }}>{{ "⏳ Writing…" if running else "▶ Re-run now" }}</button></form>
+</div>
+
+{% if c %}
+<b>{{ c.for_date.strftime("%A %d %B %Y") }}</b><br>
+<small class="muted">{% if c.status == "running" %}⏳ Being written since {{ c.created_at|dt }}
+  {% elif c.status == "failed" %}❌ {{ c.created_at|dt }} · failed: {{ c.error }}
+  {% else %}✅ {{ c.created_at|dt }} · {{ {"claude": "Claude", "llm": "fallback model", "rules": "headlines only"}.get(c.runner, c.runner) }}{% if c.seconds %} · took {{ c.seconds|round|int }} s{% endif %}{% endif %}</small>
+<div class="card" style="overflow-wrap:anywhere">{{ html }}</div>
+{% else %}
+<div class="card empty"><span class="ico" aria-hidden="true">📈</span><b>No {{ kind }} crunch yet</b>
+  {{ "Every day at 06:45" if kind == "daily" else "Every Sunday at 18:00" }} (times in Settings → Atlas's Claude), or press Re-run now.</div>
+{% endif %}
+
+<h2>Past crunches</h2>
+<div class="row" style="gap:6px;flex-wrap:wrap">
+  {% for x in past %}<a class="chip{{ ' st-missed' if x.status == 'failed' }}" href="/crunch?kind={{ kind }}&id={{ x.id }}">{{ x.for_date.strftime("%a %d/%m") }}</a>
+  {% else %}<span class="muted">None yet.</span>{% endfor %}
+</div>
+
+<h2 id="sources">Sources</h2>
+<details><summary>Markets newsletters ({{ senders|length }} senders, {{ n_mails }} mails in 30 days)</summary>
+  {% for e in senders %}
+  <form method="post" action="/inbox/{{ e.id }}/newsletter" class="card" style="padding:10px 14px">
+    <div class="row" style="gap:6px">{% if e.account %}<span class="chip">{{ e.account }}</span>{% endif %}<b>{{ e.sender }}</b></div>
+    <small class="muted">Latest: {{ e.subject or "(no subject)" }}{% if e.received_at %} · {{ e.received_at|dt }}{% endif %}</small>
+    <button class="btn small ghost" name="value" value="other">Not a markets newsletter</button>
+  </form>
+  {% else %}<p class="muted">No markets newsletter in the last 30 days.</p>{% endfor %}
+</details>
+<details><summary>Online feeds ({{ feeds|selectattr("on")|list|length }} on{% if not feeds_on %}, all off in Settings{% endif %})</summary>
+  {% for f in feeds %}
+  <form method="post" action="/crunch/feed" class="row" style="gap:8px;margin:6px 0">
+    <input type="hidden" name="name" value="{{ f.name }}"><input type="hidden" name="on" value="{{ '0' if f.on else '1' }}">
+    <button class="btn small{{ ' primary' if f.on }}" aria-label="{{ 'Switch off' if f.on else 'Switch on' }} {{ f.name }}">{{ "On" if f.on else "Off" }}</button>
+    <a href="{{ f.url }}" target="_blank" rel="noopener noreferrer">{{ f.name }}</a>
+    <small class="muted">{% if f.status %}{{ "✅ " ~ f.status.n ~ " items" if f.status.ok else "❌ " ~ f.status.error }}{% else %}not read yet{% endif %}</small>
+  </form>
+  {% endfor %}
+</details>
+{% endblock %}

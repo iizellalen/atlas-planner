@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Change the plan{% endblock %}
+{% block content %}
+<h1>Change the plan</h1>
+<p class="muted">You wrote: “{{ text }}”{% if prev.proposal and prev.proposal.from_llm %} · understood with the LLM{% endif %}</p>
+{% if prev.text %}<div class="card"><b>{{ prev.text }}</b></div>{% endif %}
+{% for e in prev.errors %}<div class="flash warn">{{ e }}</div>{% endfor %}
+<div class="actions">
+  {% if prev.ok %}
+  <form method="post" action="/week/edit/apply">
+    <input type="hidden" name="ws" value="{{ ws|iso }}"><input type="hidden" name="op" value="{{ prev.proposal.op }}">
+    <input type="hidden" name="block_id" value="{{ prev.proposal.block_id }}">
+    <input type="hidden" name="new_start" value="{{ prev.proposal.new_start.isoformat() if prev.proposal.new_start else '' }}">
+    <input type="hidden" name="minutes" value="{{ prev.proposal.minutes or '' }}">
+    <button class="btn primary">✔ Do it</button></form>
+  {% endif %}
+  <a class="btn" href="/week?ws={{ ws|iso }}">Back to the week</a>
+</div>
+{% endblock %}

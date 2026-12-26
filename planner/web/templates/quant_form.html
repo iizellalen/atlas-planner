@@ -1,0 +1,9 @@
+{# The question with its answer box (needs `rep`); used by the Desk card and the page #}
+<p style="margin:8px 0;overflow-wrap:anywhere">{{ rep.question }}</p>
+<form method="post" action="/quant/answer" class="row" style="gap:6px">
+  <input type="hidden" name="id" value="{{ rep.id }}">
+  <input type="text" name="answer" placeholder="3/8, 0.375 or 37.5%" aria-label="Your answer" autocomplete="off" maxlength="40" style="flex:1 1 140px">
+  <button class="btn small primary">Check</button>
+  <button class="btn small ghost" name="show" value="1">Show me</button>
+</form>
+<small class="muted">Three digits are enough. Paper is fine.</small>

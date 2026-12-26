@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Plan history{% endblock %}
+{% block content %}
+<h1>Plan history</h1>
+{{ m.week_nav("/history", ws, this_ws) }}
+<h2>Plan vs reality</h2>
+<p class="muted">Planned = study minutes at the first approval of the week. Real = minutes you checked in (✅ + 🟡).</p>
+{% for x in days %}
+  <div class="row between"><small>{{ x.day|day }}</small><small>{{ x.done|minutes }} real / {{ x.planned|minutes }} planned</small></div>
+  {{ m.bar(x.planned / biggest, "#5B6B8C") }}{{ m.bar(x.done / biggest) }}
+{% endfor %}
+<small>grey = planned · blue = real</small>
+{% if rows %}
+<details><summary>Every planned block ({{ rows|length }})</summary>
+  {% for r in rows %}<p>{{ r.start|dt }} {{ r.title }} — <b>{{ RESULT_LABELS.get(r.outcome, r.outcome) if r.outcome else r.state }}</b>{% if r.moved %} <small>(moved)</small>{% endif %}</p>{% endfor %}
+</details>
+{% endif %}
+
+<h2>Versions</h2>
+<p class="muted">Every approval and every re-plan saves a version. <b>Restore</b> puts the unchecked blocks back the way they were
+(blocks you already checked in never change). A restore saves a version too, so it can be undone.</p>
+{% for v in versions %}
+  <div class="item">
+    <b>{{ labels.get(v.reason, v.reason) }}</b> <span class="t">· {{ v.approved_at|dt }} · {{ v.snapshot_json|length }} block(s)</span>
+    {% if not loop.first or v.reason != "before_restore" %}
+    <form method="post" action="/history/restore/{{ v.id }}" class="inline"><button class="btn small">↩ Restore</button></form>
+    {% endif %}
+  </div>
+{% else %}<p class="muted">No saved version for this week yet (approve the week first).</p>{% endfor %}
+{% endblock %}

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Atlas: a Claude debrief ({{WHEN}}) at {{HOUR}}:{{MINUTE}} every day.
+     Filled in by `.venv/bin/python -m planner.terminal.run plists` (into data/launchd/);
+     never installed automatically. The text is saved in data/debriefs/ and shown on the Terminal page. -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>{{LABEL}}</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>{{PYTHON}}</string>
+    <string>-m</string>
+    <string>planner.terminal.run</string>
+    <string>debrief</string>
+    <string>{{WHEN}}</string>
+  </array>
+  <key>WorkingDirectory</key><string>{{ROOT}}</string>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key><integer>{{HOUR}}</integer>
+    <key>Minute</key><integer>{{MINUTE}}</integer>
+  </dict>
+  <key>EnvironmentVariables</key>
+  <dict><key>PYTHONUNBUFFERED</key><string>1</string></dict>
+  <key>StandardOutPath</key><string>{{LOGS}}/claude-{{WHEN}}.log</string>
+  <key>StandardErrorPath</key><string>{{LOGS}}/claude-{{WHEN}}.err.log</string>
+</dict>
+</plist>

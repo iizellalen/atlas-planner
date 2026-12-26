@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Coach{% endblock %}
+{% block content %}
+<h1>💬 Coach</h1>
+<form method="get" action="/coach" class="row">
+  <input type="text" name="q" value="{{ q }}" placeholder="Why do I keep skipping physics?" style="flex:1" required>
+  <button class="btn primary">Ask</button>
+</form>
+{% if lines %}
+  <div class="card">{% for ln in lines %}<p>{{ ln }}</p>{% endfor %}</div>
+  <p class="muted">{{ "Rephrased by the LLM from the facts below your data — numbers checked." if from_llm else "Straight from your last 8 weeks of check-ins." }}</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Offline{% endblock %}
+{% block content %}
+<h1>📴 Can't reach your Mac</h1>
+<div class="card">
+  <p>The app runs on your Mac. Check that:</p>
+  <ul><li>the Mac is on and awake (plugged in),</li><li>Tailscale is connected on both the Mac and this phone,</li>
+  <li>the app is running (<code>python -m planner.apple.launchd status</code>).</li></ul>
+  <p class="muted">Your phone alarms still ring: they're in Apple Calendar (the exported .ics).</p>
+  <a class="btn primary" href="/">Try again</a>
+</div>
+{% endblock %}

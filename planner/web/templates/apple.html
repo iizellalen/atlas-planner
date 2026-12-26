@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Apple{% endblock %}
+{% block content %}
+<h1>Apple Reminders &amp; Calendar</h1>
+<div class="stats">
+  <div class="stat"><small>Store</small><b>{{ "✅" if ok else "❌" }} {{ store_name }}</b><small>{{ status_msg }}</small></div>
+  <div class="stat"><small>Writing</small><b>{{ "off" if not get("apple_enabled") else ("⏸ paused" if paused else ("🧪 dry-run" if dry_run else "📤 on")) }}</b>
+    <small>{% if dry_run %}APPLE_DRY_RUN=true: preview only{% else %}writes for real{% endif %}</small></div>
+  <div class="stat"><small>Last sync</small><b style="font-size:1rem">{{ last.summary if last else "never" }}</b>
+    <small>{{ (last.at[:16]|replace("T", " ")) if last else "" }}</small></div>
+</div>
+{% if demo %}<div class="flash warn">🎓 Demo: this uses a <b>fake</b> Apple store — your real Reminders/Calendar are never touched.</div>{% endif %}
+
+<div class="actions">
+  <form method="post" action="/apple/sync"><button class="btn primary" {% if not ok %}disabled{% endif %}>🔄 Sync now</button></form>
+  {% if has_batch %}<form method="post" action="/apple/undo"><button class="btn danger">↩ Undo last sync</button></form>{% endif %}
+</div>
+<p class="muted">Sync reads first (reminders you ticked on your phone → ✅ Done; busy calendars; your reminders → Inbox),
+then writes the approved plan. The background job does this every 5 minutes. Nothing is ever deleted: items that leave
+the plan are archived (ticked + moved to “{{ get("apple_archive_name") }}”).</p>
+
+{% if ops %}
+<h2>Preview — what the next sync writes ({{ ops|length }})</h2>
+<div class="card">{% for op in ops[:40] %}<p>{{ op.describe() }}</p>{% endfor %}{% if ops|length > 40 %}<small>… and {{ ops|length - 40 }} more</small>{% endif %}</div>
+{% elif ok and get("apple_enabled") %}<p class="muted">Everything is in sync.</p>{% endif %}
+
+<p><a class="btn" href="/inbox">📥 Your own reminders ({{ inbox|length }}) are in the Inbox →</a></p>
+
+{% if demo and ours %}
+<h2>Try two-way sync (demo)</h2>
+<p class="muted">Pretend you ticked one of the app's reminders on your iPhone:</p>
+{% for lk in ours if lk.kind == "reminder" and "block:" in lk.key %}
+  {% if loop.index <= 5 %}<form method="post" action="/apple/demo-tick/{{ lk.id }}" class="item"><span>{{ lk.title }}</span>
+    <button class="btn small">✔ Tick on phone</button></form>{% endif %}
+{% endfor %}
+{% endif %}
+
+<h2>Settings</h2>
+<form method="post" action="/apple/settings" class="card">
+  <label class="inline"><input type="checkbox" name="apple_enabled" value="1" {% if get("apple_enabled") %}checked{% endif %}> Write my approved plan to Apple</label>
+  <label>Write blocks as</label>
+  <div class="seg">{% for key, label in [("reminders", "Reminders"), ("calendar", "Calendar events"), ("both", "Both")] %}
+    <label><input type="radio" name="apple_mode" value="{{ key }}" {% if get("apple_mode") == key %}checked{% endif %}><span>{{ label }}</span></label>{% endfor %}</div>
+  <div class="fields">
+    <div><label for="a-list">List / calendar name</label><input id="a-list" name="apple_list_name" value="{{ get("apple_list_name") }}" maxlength="60"></div>
+    <div><label for="a-arch">Archive name</label><input id="a-arch" name="apple_archive_name" value="{{ get("apple_archive_name") }}" maxlength="60"></div>
+  </div>
+  <small>Deadlines become reminders that ring 18:00 the evening before and 08:00 on the day. Items already in an older list (“Plannner”) keep being updated there.</small>
+  <label>Calendars that count as busy time (the secretary plans around them)</label>
+  {% for c in calendars if c not in [get("apple_list_name"), get("apple_archive_name")] + get("apple_old_list_names") %}
+    <label class="inline"><input type="checkbox" name="busy" value="{{ c }}" {% if c in get("apple_busy_calendars") %}checked{% endif %}> {{ c }}</label>
+  {% else %}<small>—</small>{% endfor %}
+  <small>Don't tick a calendar that is a copy of ADE (your classes would count twice).</small>
+  <label>Reminder lists shown in the Inbox (none ticked = all)</label>
+  {% for c in reminder_lists if c not in [get("apple_list_name"), get("apple_archive_name")] + get("apple_old_list_names") %}
+    <label class="inline"><input type="checkbox" name="inbox" value="{{ c }}" {% if c in get("apple_inbox_lists") %}checked{% endif %}> {{ c }}</label>
+  {% else %}<small>—</small>{% endfor %}
+  <div class="actions"><button class="btn primary">Save</button></div>
+</form>
+{% if not ok and not demo %}
+<div class="card"><b>Set up (once, in Terminal)</b>
+<pre>.venv/bin/pip install -r requirements-mac.txt
+.venv/bin/python -m planner.apple.eventkit allow</pre>
+<small>macOS asks twice (Reminders, Calendars) → Allow. Then come back and press Sync.</small></div>
+{% endif %}
+{% endblock %}

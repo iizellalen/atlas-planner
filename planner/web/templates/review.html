@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Sunday review{% endblock %}
+{% block content %}
+<h1>Sunday review</h1>
+<form method="get" action="/review" class="row">
+  <input type="hidden" name="step" value="{{ step }}">
+  <label class="inline">Planning the week of <input type="date" name="ws" value="{{ ws|iso }}" style="width:auto"></label>
+  <button class="btn small">Go</button>
+</form>
+<p class="muted">Looking back at {{ last_ws|day }} → {{ (last_ws + timedelta(days=6))|day }}, planning {{ ws|day }} → {{ (ws + timedelta(days=6))|day }}.</p>
+<div class="tabs">
+  {% for name in steps %}<a href="/review?ws={{ ws|iso }}&step={{ loop.index }}" class="{% if step == loop.index %}on{% endif %}">{{ loop.index }} · {{ name }}</a>{% endfor %}
+</div>
+
+{% if step == 1 %}
+  <div class="stats">
+    <div class="stat"><small>Blocks checked</small><b>{{ st.checked }}/{{ st.planned_blocks }}</b></div>
+    <div class="stat" title="Done + Half, out of checked blocks"><small>Start rate</small><b>{{ "%.0f%%"|format(st.start_rate * 100) if st.start_rate is not none else "—" }}</b></div>
+    <div class="stat"><small>Done</small><b>{{ st.results["done"] }}</b></div>
+    <div class="stat"><small>Real work</small><b>{{ st.actual_minutes|minutes }}</b></div>
+  </div>
+  {% for k, v in st.minutes_by_category.items() %}
+    <div class="row between"><small>{{ k|label }}</small><small>{{ v|minutes }}</small></div>{{ m.bar(v / biggest, k|color) }}
+  {% endfor %}
+  {% if goals %}
+  <h3 style="margin-top:12px">Hours vs goals</h3>
+  <small>Where your real study time went (blue) vs the split you want (grey). Change the targets in Settings → Planning rules.</small>
+  {% for c, actual, target in goals %}
+    <div class="row between"><small>{{ c|label }}</small><small>{{ "%.0f"|format(actual) }}% · goal {{ "%.0f"|format(target) }}%</small></div>
+    {{ m.bar(target / 100, "#5B6B8C") }}{{ m.bar(actual / 100) }}
+  {% endfor %}
+  {% endif %}
+  {% if ratios %}<p class="muted">Estimate correction (real ÷ estimate):
+    {% for k, v in ratios|dictsort %}<b>{{ k }}</b> ×{{ v }}{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
+  {% if debt %}<p class="muted">Carried ≥ 2 times: {% for d in debt %}{{ d.title }} (×{{ d.carry_count }}){{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
+  {% if tag_goals %}<div class="card"><b>🎯 Goals</b>
+    {% for g in tag_goals %}<div class="row between"><small>{{ g.goal.title }} #{{ g.goal.tag }}</small><small>{{ g.done_h }} / {{ g.target_h }} h · next week ≈ {{ g.weekly_share_h }} h</small></div>{{ m.bar(g.fraction) }}{% endfor %}
+    <small><a href="/goals">Edit goals</a></small></div>{% endif %}
+  <div class="card"><b>🤵 Secretary report</b>
+    <p>✉️ Emails handled: {% for k, v in sec.handled.items() %}{{ k }} {{ v }}{{ ", " if not loop.last }}{% else %}none{% endfor %}
+      {% if sec.still_open %}· still open: {% for k, v in sec.still_open.items() %}{{ k }} {{ v }}{{ ", " if not loop.last }}{% endfor %} (<a href="/inbox">Inbox</a>){% endif %}</p>
+    <p>⏳ Follow-ups open: {{ sec.followups_open }}{% if sec.followups_overdue %} ({{ sec.followups_overdue }} overdue){% endif %}</p>
+    <p>🗂️ Admin &amp; life done: {{ sec.admin_done|join(", ") if sec.admin_done else "none" }}</p>
+    {% if sec.gym %}<p>🏋️ Gym (Garmin): {{ sec.gym.strength }} / {{ sec.gym.target }} strength session(s){% if sec.gym.other %} + {{ sec.gym.other }} other workout(s){% endif %}</p>{% endif %}
+    <p>⚠️ Slipped: {{ sec.slipped|length }} deadline(s){% if sec.slipped %} ({{ sec.slipped[:4]|join(", ") }}){% endif %}, {{ sec.missed_blocks }} missed block(s)</p>
+  </div>
+  <form method="post" action="/review/reflection" class="card" data-to-top>
+    <input type="hidden" name="ws" value="{{ ws|iso }}">
+    <label>What worked this week?</label><textarea name="worked">{{ rev.worked }}</textarea>
+    <label>What blocked me?</label><textarea name="blocked">{{ rev.blocked }}</textarea>
+    <label>One thing I'll change next week <small>(your weekly experiment: its start rate is compared on Extras)</small></label><textarea name="change">{{ rev.change }}</textarea>
+    <label>This month's goal — this week's slice</label><input name="month_goal" value="{{ rev.month_goal }}" placeholder="e.g. finish Probabilités lectures 3–4">
+    <div class="actions"><button class="btn primary">Save → next step</button></div>
+  </form>
+
+{% elif step == 2 %}
+  <div class="stats">
+    <div class="stat"><small>Classes</small><b>{{ la.classes }}</b></div>
+    <div class="stat"><small>Class hours</small><b>{{ la.class_hours }}</b></div>
+    <div class="stat"><small>Exams (4 weeks)</small><b>{{ la.exams_4w|length }}</b></div>
+  </div>
+  <p class="muted">{{ la.changes_note }}</p>
+  {% for ex in la.exams_4w %}<p>📝 <b>{{ ex.title }}</b> — {{ ex.date|dt }} (in {{ exam_days[ex.id] }} days, coef {{ "%g"|format(ex.coefficient) }})</p>{% endfor %}
+  {% if la.pending_exams %}<div class="flash warn">{{ la.pending_exams|length }} detected exam(s) to confirm on <a href="/exams">Exams</a>: {{ la.pending_exams|map(attribute="title")|join(", ") }}</div>{% endif %}
+  <h2>Deadlines this week</h2>
+  {% for t in la.deadlines %}<p>⏰ {{ t.title }} — {{ t.deadline|dt }}</p>{% else %}<p class="muted">None.</p>{% endfor %}
+  <h2>Next-week queue</h2><p class="muted">Carried / didn't fit — these lead the draft.</p>
+  {% for t, minutes in la.queue[:12] %}<p>• {{ t.title }} — {{ minutes|minutes }}{% if t.carry_count %} · carried ×{{ t.carry_count }}{% endif %}</p>{% else %}<p class="muted">Empty. 🎉</p>{% endfor %}
+  <a class="btn primary" href="/review?ws={{ ws|iso }}&step=3">Next → Big rocks</a>
+
+{% elif step == 3 %}
+  <p class="muted">Pick up to 3 things that would make the week a success. They get a ×1.5 priority boost.</p>
+  <form method="post" action="/review/rocks" class="card" data-to-top>
+    <input type="hidden" name="ws" value="{{ ws|iso }}">
+    {% for t in open_tasks %}
+      <label class="inline" style="display:flex"><input type="checkbox" name="rock" value="{{ t.id }}" {% if t.committed %}checked{% endif %}> {{ t.title }}{% if t.deadline %} <small>· due {{ t.deadline|day }}</small>{% endif %}</label>
+    {% else %}<p class="muted">No open task.</p>{% endfor %}
+    <div class="actions"><button class="btn primary">Save → next step</button></div>
+  </form>
+
+{% elif step == 4 %}
+  <p class="muted">2–3 plans of the form <i>When &lt;cue&gt;, I will &lt;action&gt;</i>. They appear on Today, in the morning brief and in calendar notes.</p>
+  <form method="post" action="/review/ifthen" class="card" data-to-top>
+    <input type="hidden" name="ws" value="{{ ws|iso }}">
+    {{ m.table_editor("it", [
+      {"name": "cue", "label": "When…", "type": "text", "full": True, "placeholder": "I finish eating (~19:30)"},
+      {"name": "action", "label": "I will…", "type": "text", "full": True, "placeholder": "put my phone in the other room and open exercise 2"}],
+      ifs, blank=2) }}
+    <h3 style="margin-top:14px">Pre-mortem</h3>
+    <label>Imagine it's next Sunday and the week went badly. What most likely made it fail?</label>
+    <input name="risk" value="{{ rev.premortem }}" placeholder="I'll scroll after dinner on Tuesday and Thursday">
+    <div class="fields">
+      <div><label>So: when…</label><input name="pm_cue" placeholder="I sit on the sofa after dinner"></div>
+      <div><label>…I will</label><input name="pm_action" placeholder="go straight to my desk and open the tiny step"></div>
+    </div>
+    {% if week_ifs %}<small>This week only: {% for i in week_ifs %}“{{ i.text() }}” {% endfor %}</small>{% endif %}
+    <div class="actions"><button class="btn primary">Save → next step</button></div>
+  </form>
+  <p class="muted">Examples: <i>When I catch myself scrolling, I will do the tiny step for 5 minutes.</i></p>
+
+{% else %}
+  <div class="card">
+    <div class="row between"><b>Capacity</b><span>{{ cap.label() }}</span></div>
+    {{ m.bar(cap.used / cap.cap if cap.cap else 0) }}
+    <div class="actions">
+      <form method="post" action="/week/generate"><input type="hidden" name="ws" value="{{ ws|iso }}"><input type="hidden" name="back" value="/review?ws={{ ws|iso }}&step=5"><button class="btn">🧠 Generate draft</button></form>
+      <form method="post" action="/week/approve"><input type="hidden" name="ws" value="{{ ws|iso }}"><input type="hidden" name="export" value="1"><input type="hidden" name="back" value="/review?ws={{ ws|iso }}&step=5">
+        <button class="btn primary" {% if not proposed %}disabled{% endif %}>✅ Approve week ({{ proposed|length }})</button></form>
+      {% if approved %}<a class="btn" href="/week/export.ics?ws={{ ws|iso }}" hx-boost="false" download>📤 Download .ics</a>{% endif %}
+    </div>
+  </div>
+  {{ grid }}
+  <p class="muted">Edit single blocks (accept / move / drop) on the <a href="/week?ws={{ ws|iso }}">Week</a> page.</p>
+{% endif %}
+{% endblock %}

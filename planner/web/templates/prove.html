@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Prove it{% endblock %}
+{% block content %}
+{% macro text(t) %}<div style="white-space:pre-wrap; overflow-wrap:anywhere; margin:4px 0 12px">{{ t }}</div>{% endmacro %}
+{% set labels = {"solid": "💪 Solid", "partly": "🌓 Partly", "stuck": "🧩 Stuck"} %}
+<h1>Prove it</h1>
+<p class="muted">The questions you worked on. A new one waits at the top of each revision block.</p>
+{% for g in groups %}
+<div class="card">
+  <h2>{{ g.exam }}</h2>
+  {% for t in g.topics %}
+    {% if t.name %}<h3>{{ t.name }}</h3>{% endif %}
+    {% for x in t.proofs %}
+    <details>
+      <summary>{{ x.p.created_at|ldate|dmy }} · {{ labels.get(x.p.verdict, "Not finished") }} · {{ x.p.question|truncate(80) }}</summary>
+      {{ text(x.p.question) }}
+      {% if x.p.answer %}<small>Your answer</small>{{ text(x.p.answer) }}{% endif %}
+      {% if x.p.feedback %}<small>Feedback</small>{{ text(x.p.feedback) }}{% endif %}
+      {% if x.solution %}<small>Solution</small>{{ text(x.solution) }}{% endif %}
+      {% if x.state != "answered" %}<div class="actions"><a class="btn small" href="/blocks/{{ x.p.block_id }}">Finish it</a></div>{% endif %}
+      {% if x.p.confidence_after %}<p class="muted">Confidence {{ x.p.confidence_before or "not rated" }} → {{ x.p.confidence_after }}</p>{% endif %}
+    </details>
+    {% endfor %}
+  {% endfor %}
+</div>
+{% else %}
+<div class="card empty"><span class="ico">✍️</span><b>Nothing yet</b>Open a revision block and press “Give me one question”.</div>
+{% endfor %}
+{% endblock %}

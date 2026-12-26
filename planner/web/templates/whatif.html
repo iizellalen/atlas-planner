@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}What-if{% endblock %}
+{% block content %}
+<h1>🔮 What-if</h1>
+{{ m.week_nav("/whatif", ws, this_ws) }}
+<form method="get" action="/whatif" class="card">
+  <input type="hidden" name="ws" value="{{ ws|iso }}">
+  <label>New work this week (e.g. a course)</label>
+  <div class="row"><input type="text" name="title" value="{{ title }}" placeholder="CS50 week 4" style="flex:1">
+    <div><label>minutes</label><input type="number" name="minutes" value="{{ minutes }}" min="0" step="15" style="max-width:100px"></div></div>
+  <label>Extra gym sessions</label><input type="number" name="gym" value="{{ gym }}" min="0" max="4">
+  <div class="actions"><button class="btn primary">Simulate</button></div>
+</form>
+{% if r %}
+  <div class="stats">
+    <div class="stat"><small>Planned now</small><b>{{ r.before.load_min|minutes }}</b><small>of {{ r.before.cap_min|minutes }}</small></div>
+    <div class="stat"><small>With the change</small><b>{{ r.after.load_min|minutes }}</b><small>of {{ r.after.cap_min|minutes }}</small></div>
+    <div class="stat"><small>Gym missing</small><b>{{ r.before.gym_missing }} → {{ r.after.gym_missing }}</b></div>
+  </div>
+  <h2>What breaks</h2>
+  {% for t, mins in r.broken.items() %}<p>❌ <b>{{ t }}</b> — {{ mins|minutes }} no longer fit</p>
+  {% else %}<p>✅ Nothing breaks: it all still fits.</p>{% endfor %}
+  {% for w in r.after.warnings %}<p class="muted">⚠️ {{ w }}</p>{% endfor %}
+  <p class="muted">Nothing was saved. To really add it, create the course / change the gym target.</p>
+{% endif %}
+{% endblock %}

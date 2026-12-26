@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Exam war room{% endblock %}
+
+{% macro topic_form(c) %}
+<form method="post" action="/warroom/exam/{{ c.ex.id }}/topics">
+  <label for="tp-{{ c.ex.id }}">One topic per line (max {{ max_topics }})</label>
+  <textarea id="tp-{{ c.ex.id }}" name="topics" rows="5" required placeholder="Optique&#10;Ondes&#10;Induction"></textarea>
+  <label>How confident, for all of them? You can change each one after.</label>
+  <div class="seg">{% for n in range(1, 6) %}<label><input type="radio" name="confidence" value="{{ n }}" {{ "checked" if n == 3 }}><span>{{ n }}</span></label>{% endfor %}</div>
+  <small class="muted">1 = never seen · 3 = OK · 5 = could teach it</small>
+  <div class="actions"><button class="btn primary">Add topics</button></div>
+</form>
+{% endmacro %}
+
+{% macro paper_form(c) %}
+<form method="post" action="/warroom/exam/{{ c.ex.id }}/papers">
+  <div class="fields">
+    <div><label for="pt-{{ c.ex.id }}">Title</label><input type="text" id="pt-{{ c.ex.id }}" name="title" maxlength="200" placeholder="2025" required></div>
+    <div><label for="pl-{{ c.ex.id }}">Link (optional)</label><input type="url" id="pl-{{ c.ex.id }}" name="link" maxlength="800" pattern="[Hh][Tt][Tt][Pp][Ss]?://.+" placeholder="https://…"></div>
+  </div>
+  <div class="actions"><button class="btn primary">Add paper</button></div>
+</form>
+{% endmacro %}
+
+{% macro rate_row(t) %}
+<form method="post" action="/warroom/topic/{{ t.id }}" style="margin:0 0 10px">
+  <div style="overflow-wrap:anywhere">{{ t.name }}{% if not t.ready %} <span class="chip st-half">{{ "from " ~ t.source ~ ", " if t.status == "proposed" }}not rated</span>{% endif %}</div>
+  <div class="row" style="gap:6px;flex-wrap:nowrap;max-width:320px">
+    {% for n in range(1, 6) %}{% set on = t.ready and t.confidence == n %}
+    <button class="btn small{{ ' primary' if on }}" name="confidence" value="{{ n }}" style="flex:1;padding:6px 0" aria-pressed="{{ 'true' if on else 'false' }}" aria-label="{{ t.name }}: confidence {{ n }} of 5">{{ n }}</button>{% endfor %}
+  </div>
+</form>
+{% endmacro %}
+
+{% macro plan_button(c, p, primary=False) %}
+{% if p.id in c.in_tasks %}<span class="chip st-planned">In your tasks</span>
+{% else %}<form method="post" action="/warroom/paper/{{ p.id }}/plan"><button class="btn small{{ ' primary' if primary }}">Plan it</button></form>{% endif %}
+{% endmacro %}
+
+{% macro open_link(p, cls="") %}<a class="btn small {{ cls }}" href="{{ p.link }}" target="_blank" rel="noopener noreferrer">Open paper</a>{% endmacro %}
+
+{% block content %}
+<h1>🎯 Exam war room</h1>
+<style>#main > .flash { position: sticky; top: 8px; z-index: 5; background: var(--surface-solid); }</style>
+{# forms refresh #main in place, so the page doesn't jump to the top after each tap #}
+<div id="warroom" hx-target="#main" hx-select="#main" hx-swap="outerHTML show:none" hx-push-url="false">
+{% if v.cards %}<p><b>{{ v.header }}</b></p>{% endif %}
+{% for c in v.cards %}{% set ex = c.ex %}
+<section class="card{{ ' hero' if c.start_here }}" id="exam-{{ ex.id }}" aria-labelledby="h-{{ ex.id }}">
+  <div class="row between"><h2 id="h-{{ ex.id }}" style="margin:0">{{ c.name }}</h2>
+    <span class="chip st-exam">{{ "today" if c.days <= 0 else "tomorrow" if c.days == 1 else c.days ~ " days left" }}</span></div>
+  <small class="muted" style="overflow-wrap:anywhere">{{ ex.date|dt }} · coefficient {{ "%g"|format(ex.coefficient or 1) }}{% if ex.title != c.name %} · {{ ex.title }}{% endif %}</small>
+  {% if c.start_here and v.cards|length > 1 %}<p style="margin:8px 0 0"><span class="chip st-planned">👉 Start here</span> <small>{{ c.reason }}</small></p>{% endif %}
+  <p style="margin:8px 0">{{ c.readiness }}{% if c.minutes_planned %} · {{ c.minutes_planned|minutes }} still planned{% endif %}</p>
+  {% if c.topics %}<div class="row" style="gap:6px">{% for t in c.topics %}
+    <span class="chip{{ ' st-missed' if t.ready and t.confidence <= 2 else ' st-done' if t.ready and t.confidence >= 4 }}" style="white-space:normal;overflow-wrap:anywhere">{{ t.name }} {{ t.confidence ~ "/5" if t.ready else "?" }}</span>{% endfor %}</div>{% endif %}
+
+  <h3 style="margin:14px 0 6px;overflow-wrap:anywhere">Next: {{ c.step_text }}</h3>
+  {% if c.step == "topics" %}{% if c.start_here %}{{ topic_form(c) }}{% else %}<details><summary>Type the topics</summary>{{ topic_form(c) }}</details>{% endif %}
+  {% elif c.step == "rate" %}{% for t in c.topics if not t.ready %}{{ rate_row(t) }}{% endfor %}
+  {% elif c.step == "paper_add" %}{{ paper_form(c) }}
+  {% elif c.step == "paper_do" %}<div class="row">{% if c.step_paper.link %}{{ open_link(c.step_paper, "primary") }}{% endif %}
+    {{ plan_button(c, c.step_paper, not c.step_paper.link) }}</div>
+  {% elif c.start_task %}<form method="post" action="/now/start" hx-boost="false">
+    <input type="hidden" name="task_id" value="{{ c.start_task.id }}"><input type="hidden" name="minutes" value="{{ start_min }}">
+    <button class="btn primary">▶ Start {{ start_min }} min now</button></form>
+  {% else %}<a class="btn primary" href="/now?minutes={{ start_min }}" hx-boost="false">⚡ Find {{ start_min }} min now</a>{% endif %}
+
+  {% if c.topics %}
+  <details {{ "open" if open_id == "topics-%d"|format(ex.id) and c.step != "rate" }}><summary>Topics ({{ c.topics|length }})</summary>
+    {% for t in c.topics if t.ready or c.step != "rate" %}{{ rate_row(t) }}{% endfor %}
+    <details><summary>Add topics</summary>{{ topic_form(c) }}</details>
+  </details>
+  {% endif %}
+  {% if c.step != "paper_add" %}
+  <details {{ "open" if open_id == "papers-%d"|format(ex.id) }}><summary>Past papers ({% if c.papers %}{{ c.papers_done }} of {{ c.papers|length }} done{% else %}0{% endif %})</summary>
+    {% for p in c.papers %}
+    <div class="item">
+      <span style="overflow-wrap:anywhere"><b>{{ p.title }}</b>{% if p.done_at %} <span class="chip st-done">Done{% if p.score is not none %} · {{ "%g"|format(p.score) }}/20{% endif %}</span>{% endif %}</span>
+      <div class="row">
+        {% if p.link %}{{ open_link(p) }}{% endif %}
+        {% if p.done_at %}<form method="post" action="/warroom/paper/{{ p.id }}/undo"><button class="btn small">Undo done</button></form>
+        {% else %}
+        {{ plan_button(c, p) }}
+        <form method="post" action="/warroom/paper/{{ p.id }}/done" class="row" style="flex-wrap:nowrap">
+          <input type="number" name="score" min="0" max="20" step="0.25" inputmode="decimal" placeholder="/20" aria-label="Score out of 20 (optional)" style="width:84px">
+          <button class="btn small">Done</button></form>
+        {% endif %}
+        <form method="post" action="/warroom/paper/{{ p.id }}/remove" onsubmit="return confirm('Remove this past paper and its score?')"><button class="btn small danger">Remove</button></form>
+      </div>
+    </div>
+    {% endfor %}
+    {{ paper_form(c) }}
+  </details>
+  {% endif %}
+</section>
+{% else %}
+<div class="card empty"><span class="ico" aria-hidden="true">🎯</span><b>No confirmed exam coming up</b>
+  Confirm the ones found in your timetable, or add one.<br><a class="btn primary" href="/exams" hx-boost="false">Go to Exams</a></div>
+{% endfor %}
+{% if v.cards %}<p><small class="muted">Wrong exam or coefficient? <a href="/exams" hx-boost="false">Edit on Exams</a></small></p>{% endif %}
+</div>
+{% endblock %}

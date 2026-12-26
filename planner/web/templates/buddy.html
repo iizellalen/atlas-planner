@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Study buddy{% endblock %}
+{% block content %}
+<h1>🤝 Study buddy</h1>
+{{ m.week_nav("/buddy", ws, this_ws) }}
+{% if error %}<p class="muted">⚠️ {{ error }}</p>{% endif %}
+{% for a, z in slots %}
+  <div class="item"><span><b>{{ a|day }}</b> {{ a|hhmm }}–{{ z|hhmm }}</span><small>{{ ((z - a).total_seconds() // 60)|int|minutes }}</small></div>
+{% else %}{% if not error %}<p class="muted">No shared free window (≥ 45 min) in your energy windows this week.</p>{% endif %}{% endfor %}
+<p class="muted">Your energy windows, minus your classes, events and approved blocks, minus their timetable.</p>
+{% endblock %}

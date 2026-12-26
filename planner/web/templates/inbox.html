@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Inbox{% endblock %}
+{% block content %}
+<h1>Inbox</h1>
+<p class="muted">Everything that waits for one tap: my proposals, emails from all your mailboxes, your new reminders, timetable changes.</p>
+
+{% if proposals %}
+<div class="sec-head"><h2>🤵 Proposals <span class="count">{{ proposals|length }}</span></h2></div>
+{% for a in proposals %}
+  <div class="lrow" style="border-left-color:var(--accent)">
+    <div class="body"><div class="title">{{ a.title }}</div><div class="meta">{{ a.kind|replace("_", " ") }}</div></div>
+    <div class="acts">
+      <form method="post" action="/secretary/{{ a.id }}/approve"><button class="btn small primary">✔ Do it</button></form>
+      <form method="post" action="/secretary/{{ a.id }}/reject"><button class="btn small">✖ No</button></form>
+    </div>
+  </div>
+{% endfor %}
+{% endif %}
+
+{% if changes %}
+<div class="sec-head"><h2>🔄 Timetable changes <span class="count">7 days</span></h2><a href="/week">See the week ›</a></div>
+<div class="card">{% for c, txt in changes %}<p>{{ txt }}</p>{% endfor %}</div>
+{% endif %}
+
+<div class="sec-head"><h2>✉️ Emails <span class="count">{{ mails|length }}</span></h2>
+  {% if email_on %}<form method="post" action="/inbox/email/refresh" class="busy-form" hx-disabled-elt="find button"><button class="btn small"><span class="spin-ico" aria-hidden="true">🔄</span> <span class="idle-txt">Check email now</span><span class="busy-txt">Checking your mailboxes…</span></button></form>{% endif %}</div>
+{% if email_on %}
+<div class="row" style="margin-bottom:12px">{% for label, st in email_status.items() %}
+  <span class="chip{{ '' if st.ok else ' st-missed' }}" title="{{ st.msg }}">{{ "✅" if st.ok else "❌" }} {{ label }} · {{ st.at[11:16] }}</span>
+{% else %}<small class="muted">Never checked</small>{% endfor %}</div>
+{% else %}
+<div class="card empty"><span class="ico" aria-hidden="true">✉️</span><b>Email is off</b>Add a mailbox (EMAIL_1_USER + EMAIL_1_PASSWORD…) to <code>.env</code> (docs/guide.md §4).
+  Read-only: the app never sends, moves or deletes mail.</div>
+{% endif %}
+{% macro claude_controls(e) %}
+  <div class="row" style="gap:6px;margin-top:6px">
+    {% if e.claude_can_read %}<small class="muted">🤖 Claude can read this</small>
+      <button class="btn small ghost" formaction="/inbox/{{ e.id }}/claude" name="allow" value="0">Claude can't read this</button>
+    {% else %}<small class="muted">🙈 Hidden from Claude</small>
+      <button class="btn small ghost" formaction="/inbox/{{ e.id }}/claude" name="allow" value="1">Let Claude read this</button>{% endif %}
+    <button class="btn small ghost" formaction="/inbox/{{ e.id }}/block-sender">Never for this sender</button>
+    <button class="btn small ghost" formaction="/inbox/{{ e.id }}/newsletter">Is a newsletter</button>
+  </div>
+{% endmacro %}
+{% for acct, group in mails|groupby('account') %}
+<details class="mailbox" data-box="{{ acct or 'Other' }}" open><summary><h3 style="display:inline">{{ acct or 'Other' }}</h3> <span class="count">{{ group|length }}</span>
+  {% for tr, lbl in [('deadline', '⏰'), ('action', '⚡'), ('info', 'ℹ️')] %}{% set n = group|selectattr('triage', 'equalto', tr)|list|length %}{% if n %} <small class="muted">{{ lbl }} {{ n }}</small>{% endif %}{% endfor %}</summary>
+{% for e in group %}
+  <form method="post" action="/inbox/email/{{ e.id }}" class="card" style="border-left:4px solid {{ {'action': 'var(--warn)', 'deadline': 'var(--err)'}.get(e.triage, 'var(--hairline-2)') }}">
+    <div class="row" style="gap:6px">
+      {% if e.account %}{{ m.chip(e.account) }}{% endif %}
+      <span class="chip{{ {'action': ' st-half', 'deadline': ' st-missed'}.get(e.triage, '') }}">{{ {"action": "⚡ To do", "deadline": "⏰ Deadline", "info": "ℹ️ Info"}.get(e.triage, e.triage) }}</span>
+      {% if e.subject_tag %}{{ m.chip(e.subject_tag) }}{% endif %}
+    </div>
+    <h3 style="margin:10px 0 2px">{{ e.subject }}</h3>
+    <small>{{ e.sender }}{% if e.received_at %} · {{ e.received_at|dt }}{% endif %}{% if e.deadline %} · due <b>{{ e.deadline|dt }}</b>{% endif %}</small>
+    {% if e.summary and e.summary != e.subject %}<p>{{ e.summary }}</p>{% endif %}
+    {{ claude_controls(e) }}
+    {% if e.exam_hint %}<div class="flash warn" style="margin-top:10px">📝 Mentions an exam not in ADE: “{{ e.exam_hint.title }}” {{ e.exam_hint.date or "" }}
+      <div class="row" style="margin-top:8px"><input type="text" name="time" placeholder="08:00" aria-label="Exam start time" style="max-width:100px">
+      <button class="btn small" name="action" value="exam">+ Add exam</button></div></div>{% endif %}
+    <div class="actions">
+      <a class="btn small" href="/inbox/email/{{ e.id }}/draft">✍️ Reply draft</a>
+      <button class="btn small primary" name="action" value="task">→ Task</button>
+      <input type="number" name="minutes" value="{{ e.est_minutes }}" step="5" min="5" aria-label="Minutes for the task" title="minutes" style="max-width:96px">
+      <button class="btn small" name="action" value="reminder">→ Reminder</button>
+      <button type="button" class="btn small ghost" hx-post="/inbox/email/{{ e.id }}/ignore" hx-target="closest form"
+              hx-swap="delete" hx-push-url="false">Ignore</button>
+    </div>
+    <details><summary>→ Event at a fixed time…</summary>
+      <div class="row"><input type="date" name="day" value="{{ (e.deadline or now)|ldate|iso }}" aria-label="Day" style="width:auto">
+        <input type="text" name="time" placeholder="14:00" aria-label="Time" style="max-width:100px">
+        <button class="btn small" name="action" value="event">Add event</button></div>
+    </details>
+  </form>
+{% endfor %}
+</details>
+{% else %}{% if email_on %}<div class="card empty"><span class="ico" aria-hidden="true">📭</span><b>Nothing new</b>I'll triage new mail as it arrives.</div>{% endif %}{% endfor %}
+
+<details id="all-mail" {% if all_mail is not none %}open{% endif %}><summary><a href="/inbox?all=1#all-mail">All mail, last 14 days</a> — choose what Claude may read</summary>
+{% if all_mail is not none %}{% for e in all_mail %}
+  <form method="post" class="card" style="padding:10px 14px">
+    <div class="row" style="gap:6px">{% if e.account %}{{ m.chip(e.account) }}{% endif %}<b>{{ e.subject or "(no subject)" }}</b></div>
+    <small>{{ e.sender }}{% if e.received_at %} · {{ e.received_at|dt }}{% endif %}</small>
+    {% if e.status != "new" or e.triage == "newsletter" %}<div class="row" style="gap:6px;margin-top:6px">
+      <small class="muted">{{ {"task": "→ made a task", "event": "→ made an event", "reminder": "→ made a reminder"}.get(e.status, "📰 filed as a newsletter" if e.triage == "newsletter" else "🙈 not in the Inbox") }}</small>
+      <button class="btn small" formaction="/inbox/email/{{ e.id }}/restore">↩︎ Put back in Inbox</button></div>{% endif %}
+    {{ claude_controls(e) }}
+  </form>
+{% else %}<p class="muted">No mail stored from the last 14 days.</p>{% endfor %}{% endif %}
+</details>
+
+<div class="sec-head"><h2>🍎 Your new reminders <span class="count">{{ reminders|length }}</span></h2></div>
+{% for lk in reminders %}
+  <form method="post" action="/inbox/reminder/{{ lk.id }}" class="card">
+    <div class="row" style="gap:6px">
+      {% if lk.spec_json.category %}{{ m.chip(lk.spec_json.category) }}{% endif %}
+      {% if lk.id in dups %}<span class="chip st-half">looks like a duplicate</span>{% endif %}
+    </div>
+    <h3 style="margin:10px 0 2px">{{ lk.title }}</h3>
+    <small>{{ lk.list_name }}{% if lk.spec_json.due %} · due {{ lk.spec_json.due[:10] }}{% endif %}</small>
+    {% if not lk.spec_json.due %}
+    <div class="actions"><small>When?</small>
+      <button class="btn small" name="action" value="today">Today</button>
+      <button class="btn small" name="action" value="tomorrow">Tomorrow</button>
+      <button class="btn small" name="action" value="week">This week</button></div>
+    {% endif %}
+    <div class="actions">
+      <select name="category" aria-label="Category" style="width:auto">{% for c in CATEGORIES %}<option value="{{ c }}" {% if c == "admin" %}selected{% endif %}>{{ c|label }}</option>{% endfor %}</select>
+      <input type="number" name="minutes" value="30" step="5" min="5" aria-label="Minutes" title="minutes" style="max-width:96px">
+      <button class="btn small primary" name="action" value="task">→ Make task</button>
+      <button class="btn small ghost" name="action" value="ignore">Ignore</button>
+    </div>
+  </form>
+{% else %}<p class="muted">Nothing new.{% if not apple_ok %} (Apple isn't connected: see More → Apple.){% endif %}</p>{% endfor %}
+
+<p style="margin-top:24px"><a href="/secretary">🤵 What the secretary did ›</a></p>
+<p><a href="/crunch#sources">📈 Newsletters ({{ n_newsletters }}) ›</a></p>
+<script>
+/* Mailbox groups you collapse stay collapsed (this browser), even after a button reloads the Inbox. */
+(() => {
+  const KEY = "atlas-closed-mailboxes";
+  const closed = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { return []; } };
+  document.querySelectorAll("details.mailbox[data-box]").forEach((d) => {
+    if (closed().includes(d.dataset.box)) d.open = false;
+    d.addEventListener("toggle", () => {
+      const s = new Set(closed());
+      d.open ? s.delete(d.dataset.box) : s.add(d.dataset.box);
+      try { localStorage.setItem(KEY, JSON.stringify([...s])); } catch (e) { /* private mode */ }
+    });
+  });
+})();
+</script>
+{% endblock %}

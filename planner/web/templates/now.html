@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Motivated now{% endblock %}
+{% block content %}
+<small><a href="/">← Desk</a></small>
+<h1>⚡ I'm motivated NOW</h1>
+<p class="muted">How much time do you have right now?</p>
+<div class="seg">
+  {% for m in [15, 25, 45, 60, 90] %}<a href="/now?minutes={{ m }}" class="{% if m == minutes %}on{% endif %}">{{ m }} min</a>{% endfor %}
+</div>
+{% for o in options %}
+  <form method="post" action="/now/start" class="card{% if loop.first %} hero{% endif %}" style="border-left-color:{{ o.task.category|color }}">
+    <input type="hidden" name="task_id" value="{{ o.task.id }}"><input type="hidden" name="minutes" value="{{ o.minutes }}">
+    <small>{{ o.task.category|label }} · {{ o.minutes|minutes }} now{% if o.task.deadline %} · due {{ o.task.deadline|day }}{% endif %}</small>
+    <h3>{{ o.task.title }}</h3>
+    <div class="tiny">👉 {{ o.task.tiny_step or "Open what you need." }}</div>
+    <div class="actions"><button class="btn {{ 'primary' if loop.first else '' }}">▶ Start this now</button></div>
+  </form>
+{% else %}
+  <div class="card">Nothing open fits — enjoy the free time, or quick-capture something on Today.</div>
+{% endfor %}
+<p class="muted">Starting creates a block right now (pinned) and starts the focus timer. Later blocks of the same task
+shrink at the next re-plan.</p>
+{% endblock %}

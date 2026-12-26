@@ -1,0 +1,185 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Desk{% endblock %}
+{% block content %}
+{% set hour = (now|hhmm)[:2]|int %}
+{% set classes = plan|selectattr("kind", "equalto", "class")|list %}
+{% set blocks = plan|rejectattr("kind", "equalto", "class")|list %}
+{% set gym = blocks|selectattr("kind", "equalto", "gym")|selectattr("end", "gt", now)|first %}
+{% set ICON = {"trip": "✈️", "nextup_task": "📝", "resource_task": "📚", "add_waiting": "⏳", "close_waiting": "✅",
+               "add_task": "➕", "add_exam": "📝", "move_block": "↔️", "mark_done": "✅", "reminder_alarms": "⏰",
+               "reminder_move": "📅", "archive_ours": "🗄️"} %}
+{% if ade_missing %}<div class="flash warn">ADE isn't connected yet: add <code>ADE_ICS_URL=</code> to your <code>.env</code> (see docs/guide.md).</div>{% endif %}
+
+{# ---------------------------------------------------------------- the briefing #}
+<section class="brief" aria-labelledby="hello">
+  <div class="row" style="gap:14px; align-items:flex-start; flex-wrap:nowrap">
+    <span class="avatar" aria-hidden="true">🤵</span>
+    <div>
+      <div class="date">{{ WEEKDAYS_FULL[today.weekday()] }} {{ today.day }} {{ today.strftime("%B") }}</div>
+      <h1 class="hello" id="hello">{{ "Good morning" if hour < 12 else ("Good afternoon" if hour < 18 else "Good evening") }}</h1>
+    </div>
+  </div>
+  <p class="say">
+    {%- if not plan %}Nothing is on your calendar today.
+    {%- else %}You have {% if classes %}<b>{{ classes|length }} class{{ "es" if classes|length != 1 }}</b>{{ " and " if blocks }}{% endif %}
+      {%- if blocks %}<b>{{ blocks|length }} block{{ "s" if blocks|length != 1 }}</b>{% endif %} today{% if gym %}, gym at <b>{{ gym.start|hhmm }}</b>{% endif %}.{% endif %}
+    {% if nxt %}Next: <b>{{ nxt.title }}</b> {{ "at " ~ (nxt.start|hhmm) if (nxt.start|ldate) == today else nxt.start|dt }}.{% endif %}
+    {% if n_need %}<b>{{ n_need }} thing{{ "s" if n_need != 1 }}</b> need{{ "s" if n_need == 1 }} you.{% else %}Nothing needs you right now. ✨{% endif %}
+  </p>
+  {% if to_mark or next_exam or readiness %}
+  <div class="chips">
+    {% if to_mark %}<a class="pill" href="/checkin?day={{ ci_day|iso }}">🌙 {{ "Yesterday's check-in" if ci_day != today else "Tonight's check-in" }}: {{ to_mark|length }} block{{ "s" if to_mark|length != 1 }} to mark</a>{% endif %}
+    {% if next_exam %}<a class="pill st-exam" href="/exams"><span class="dot" aria-hidden="true"></span>{{ next_exam.title|truncate(42) }} in {{ ((next_exam.date|ldate) - today).days }} d</a>{% endif %}
+    {% if readiness %}<span class="pill">{{ {"green": "🟢", "amber": "🟠", "red": "🔴"}.get(readiness.readiness.verdict, "⚪") }} Readiness {{ readiness.readiness.verdict }}</span>{% endif %}
+  </div>
+  {% endif %}
+</section>
+{% include "_think_card.html" %}
+<div class="dash">
+<div>
+  {# -------------------------------------------------------------- next up #}
+  <div class="sec-head"><h2>Next up</h2>{% if nxt %}<small>{{ "now" if nxt.start <= now else nxt.start|dt }}</small>{% endif %}</div>
+  {# the one thing for today (services/earned.py) takes this place; it answers 204 (= keep this) when it has none #}
+  <div hx-get="/earned/card" hx-trigger="load" hx-swap="innerHTML">
+  {% if nxt %}
+  <div class="tblock" style="--k:{{ nxt.kind|color }}">
+    <div class="row between"><span class="when">{{ nxt.start|hhmm }} – {{ nxt.end|hhmm }} · {{ nxt.minutes|minutes }} · {{ nxt.kind|label }}</span>
+      {% if nxt.started_at %}<span class="chip st-done"><span class="dot" aria-hidden="true"></span>Started {{ nxt.started_at|hhmm }}</span>{% else %}{{ m.status(None) }}{% endif %}</div>
+    <div class="what">{{ nxt.title }}</div>
+    <div class="step"><span aria-hidden="true">👉</span><span>{{ nxt.tiny_step or "Open what you need." }}</span></div>
+    <div class="actions">
+      {% if nxt.started_at %}<a class="btn primary" href="/blocks/{{ nxt.id }}">▶ Focus timer</a>
+      {% else %}<form method="post" action="/blocks/{{ nxt.id }}/start"><button class="btn primary">✅ I've started</button></form>{% endif %}
+      <a class="btn" href="/blocks/{{ nxt.id }}">Details</a>
+      <a class="btn ghost" href="/now">⚡ Motivated now</a>
+      <a class="btn ghost" href="/overwhelmed">🫠 Overwhelmed</a>
+    </div>
+  </div>
+  {% else %}
+  <div class="card empty"><span class="ico" aria-hidden="true">🌤️</span><b>No block coming up</b>Your week isn't planned yet, or everything is done.
+    <br><a class="btn primary" href="/week">Plan the week</a></div>
+  {% endif %}
+  </div>
+
+  {# -------------------------------------------------------------- the day #}
+  <div class="sec-head"><h2>Today's plan</h2><a href="/today">Open Today ›</a></div>
+  <div class="card">
+  {% if plan %}
+    {% set ns = namespace(now_shown=false) %}
+    <ol class="tl">
+    {% for it in plan %}
+      {% if not ns.now_shown and it.start > now %}{% set ns.now_shown = true %}
+        {% if not loop.first %}<li class="tl-now"><span>{{ now|hhmm }}</span><i aria-hidden="true"></i></li>{% endif %}{% endif %}
+      {% set k = "var(--class)" if it.kind == "class" else it.kind|color %}
+      <li class="tl-row{{ ' past' if it.end <= now }}{{ ' now' if it.start <= now and now < it.end }}{{ ' done' if it.result == 'done' }}" style="--k:{{ k }}">
+        <span class="tl-time">{{ it.start|hhmm }}</span><span class="tl-rail" aria-hidden="true"></span>
+        <div class="tl-card{{ ' class' if it.kind == 'class' }}" style="--k:{{ k }}">
+          <div><div class="name">{% if it.id %}<a href="/blocks/{{ it.id }}" style="color:inherit">{{ it.title }}</a>{% else %}{{ it.title }}{% endif %}</div>
+            <div class="sub">{{ it.start|hhmm }}–{{ it.end|hhmm }}{% if it.sub %} · {{ it.sub }}{% endif %}{% if it.tiny and not it.result %} · 👉 {{ it.tiny }}{% endif %}</div></div>
+          {% if it.kind != "class" %}{{ m.status(it.result) }}{% endif %}
+        </div>
+      </li>
+    {% endfor %}
+    </ol>
+  {% else %}
+    <div class="empty"><span class="ico" aria-hidden="true">🗓️</span><b>Nothing planned today</b>A free day, or a week still to plan.
+      <br><a class="btn" href="/week">Open the week</a></div>
+  {% endif %}
+  </div>
+  {# start aids (planner/features.py): each fragment is empty when it has nothing to say #}
+  {% for n in ["warroom", "avoid", "quant"] %}<div hx-get="/{{ n }}/card" hx-trigger="load" hx-swap="innerHTML" style="margin-top:14px"></div>
+  {% endfor %}
+</div>
+
+<div>
+  {# -------------------------------------------------------------- what needs you #}
+  <div class="sec-head"><h2>Needs you today{% if n_need %} <span class="count">{{ n_need }}</span>{% endif %}</h2></div>
+  {% for e in need.mails %}
+    <div class="lrow" style="border-left-color:{{ 'var(--warn)' if e.triage == 'deadline' else 'var(--accent)' }}">
+      <span class="ico" aria-hidden="true">{{ "⏰" if e.triage == "deadline" else "⚡" }}</span>
+      <div class="body"><div class="title">{{ e.summary or e.subject }}</div>
+        <div class="meta">{% if e.account %}{{ m.chip(e.account) }} {% endif %}{{ e.sender }}{% if e.deadline %} · due {{ e.deadline|dt }}{% endif %}</div></div>
+      <div class="acts"><a class="btn small" href="/inbox/email/{{ e.id }}/draft">✍️ Draft</a></div>
+    </div>
+  {% endfor %}
+  {% for a in need.proposals %}
+    <div class="lrow" style="border-left-color:var(--accent)">
+      <span class="ico" aria-hidden="true">{{ ICON.get(a.kind, "❔") }}</span>
+      <div class="body"><div class="title">{{ a.title }}</div></div>
+      <div class="acts">
+        <form method="post" action="/secretary/{{ a.id }}/approve"><button class="btn small primary">✔ Yes</button></form>
+        <form method="post" action="/secretary/{{ a.id }}/reject"><button class="btn small">No</button></form>
+      </div>
+    </div>
+  {% endfor %}
+  {% if need.topics %}<div class="lrow" style="border-left-color:var(--exam)"><span class="ico" aria-hidden="true">🧾</span>
+    <div class="body"><div class="title">{{ need.topics }} exam topic{{ "s" if need.topics != 1 }} to verify and rate</div></div>
+    <div class="acts"><a class="btn small" href="/exams">Exams</a></div></div>{% endif %}
+  {% for ex in need.exams_to_confirm %}<div class="lrow" style="border-left-color:var(--exam)"><span class="ico" aria-hidden="true">📝</span>
+    <div class="body"><div class="title">Possible exam: {{ ex.title }}</div><div class="meta">{{ ex.date|dt }}</div></div>
+    <div class="acts"><a class="btn small" href="/exams">Confirm</a></div></div>{% endfor %}
+  {% for t in need.decisions %}<div class="lrow" style="border-left-color:var(--warn)"><span class="ico" aria-hidden="true">🔁</span>
+    <div class="body"><div class="title">“{{ t.title }}” was carried {{ t.carry_count }}×</div><div class="meta">Split, shrink, pin or drop?</div></div>
+    <div class="acts"><a class="btn small" href="/checkin">Decide</a></div></div>{% endfor %}
+  {% for t in need.deadlines %}<div class="lrow" style="border-left-color:var(--warn)"><span class="ico" aria-hidden="true">⏰</span>
+    <div class="body"><div class="title">{{ t.title }}</div><div class="meta">{{ m.chip(t.category|label) }} due {{ t.deadline|dt }}</div></div>
+    <div class="acts"><a class="btn small" href="/tasks/{{ t.id }}">Open</a></div></div>{% endfor %}
+  {% for e in need.appointments %}<div class="lrow" style="border-left-color:#A78BFA"><span class="ico" aria-hidden="true">📍</span>
+    <div class="body"><div class="title">{{ e.title }}</div><div class="meta">{{ e.start|hhmm }}{% if e.location %} · {{ e.location }}{% endif %}</div></div></div>{% endfor %}
+  {% for r in need.readiness %}<div class="lrow" style="border-left-color:var(--warn)"><span class="ico" aria-hidden="true">🔋</span>
+    <div class="body"><div class="title">{{ r }}</div></div>
+    <div class="acts"><a class="btn small" href="/overwhelmed">Lighter day</a></div></div>{% endfor %}
+  {% for x in need.atlas %}<div class="lrow"><span class="ico" aria-hidden="true">🧭</span>
+    <div class="body"><div class="title">Apollo wants your approval: {{ x }}</div></div></div>{% endfor %}
+  {% for c in need.clashes %}<div class="lrow" style="border-left-color:var(--warn)"><span class="ico" aria-hidden="true">⚠️</span>
+    <div class="body"><div class="title">{{ c }}</div></div>
+    <div class="acts"><a class="btn small" href="/week">Week</a></div></div>{% endfor %}
+  {% if not n_need %}<div class="card empty"><span class="ico" aria-hidden="true">✨</span><b>Nothing needs you right now</b>I'll tell you when something comes in.</div>{% endif %}
+
+  {# -------------------------------------------------------------- tasks #}
+  <div class="sec-head"><h2>Top tasks</h2><a href="/tasks">All tasks ›</a></div>
+  <div class="card">
+  {% for t in top_tasks %}
+    {% if not loop.first %}<hr style="margin:12px 0">{% endif %}
+    <div class="row between">
+      <span><a href="/tasks/{{ t.id }}" style="color:inherit"><b>{{ t.title }}</b></a><br><small>{{ t.category|label }} · {{ t.remaining_minutes|minutes }} left</small></span>
+      {% if t.deadline %}<span class="chip{{ ' st-exam' if t.deadline < now + timedelta(hours=48) }}">due {{ t.deadline|dt }}</span>{% endif %}
+    </div>
+  {% else %}
+    <div class="empty"><span class="ico" aria-hidden="true">🎉</span><b>No open task</b>Add one below when something comes up.</div>
+  {% endfor %}
+  </div>
+
+  {# -------------------------------------------------------------- others #}
+  <div class="sec-head"><h2>Waiting on others <span class="count">{{ waiting|length }}</span></h2><a href="/pipeline">Follow-ups ›</a></div>
+  {% for w in waiting %}
+    <div class="lrow"{% if w.id in overdue %} style="border-left-color:var(--warn)"{% endif %}><span class="ico" aria-hidden="true">{{ "🔔" if w.id in overdue else "⏳" }}</span>
+      <div class="body"><div class="title">{{ w.who }} · {{ w.what }}</div>
+        <div class="meta">{% if w.account %}{{ m.chip(w.account) }} {% endif %}since {{ w.since|dmy }}</div></div>
+      <div class="acts"><form method="post" action="/pipeline/waiting/{{ w.id }}/done"><button class="btn small">✅ Replied</button></form></div>
+    </div>
+  {% else %}<p class="muted">Nobody owes you a reply.</p>{% endfor %}
+
+  <div class="sec-head"><h2>Done by the secretary since yesterday</h2></div>
+  {% if did %}
+  <div class="card flat">
+  {% for a in did %}
+    <div class="row between" style="margin:4px 0"><small>{{ {"done": "✅", "undone": "↩", "failed": "⚠️"}.get(a.status, "") }} {{ a.title }} · {{ a.created_at|dt }}</small>
+      {% if a.status == "done" %}<form method="post" action="/secretary/{{ a.id }}/undo"><button class="btn small ghost">↩ Undo</button></form>{% endif %}</div>
+  {% endfor %}
+  </div>
+  {% else %}<p class="muted">Nothing done by itself.</p>{% endif %}
+
+  <div class="sec-head"><h2>Quick capture</h2></div>
+  <form method="post" action="/capture" class="capture">
+    <input type="hidden" name="back" value="/">
+    <label for="cap" class="sr">Quick capture</label>
+    <input id="cap" name="text" placeholder="appeler la CAF demain 15min · DM due Fri ~2h" autocomplete="off">
+    <button class="btn primary small">Add</button>
+  </form>
+</div>
+</div>
+
+<p class="muted" style="margin-top:32px">{% for name, ok, detail in sources %}{{ "⚠️" if ok is none else ("✅" if ok else "❌") }} {{ name }}{% if detail %} ({{ detail }}){% endif %}{{ " · " if not loop.last }}{% else %}No source connected yet (README).{% endfor %}</p>
+{% endblock %}

@@ -1,0 +1,18 @@
+{% set st = read.status if read else "" %}
+<div id="debrief-read"{% if st == "running" %} hx-get="/debrief/read" hx-trigger="load delay:3s" hx-swap="outerHTML"{% endif %}>
+{% if st == "running" %}
+  <div class="card"><small class="muted">⏳ Claude is reading your applications…</small></div>
+{% elif st == "done" %}
+  <div class="card"><small class="muted">{{ "Claude's read" if read.runner == "claude" else "Claude didn't answer, so this is the simple read" }} · {{ read_at|dt }}</small>
+    <ul>{% for b in read.bullets %}<li>{{ b }}</li>{% endfor %}</ul>
+    {% if read.runner == "claude" %}<b>{{ read.fix }}</b> <span class="chip">{{ read.minutes }} min</span>
+    <div class="actions">{% if read_task %}<span class="chip st-planned">In your tasks</span>{% else %}
+      <form method="post" action="/debrief/fix"><input type="hidden" name="which" value="claude"><button class="btn small">Add this one instead</button></form>{% endif %}</div>{% endif %}
+  </div>
+{% elif st == "stale" %}
+  <p class="muted">Claude didn't come back. The read above still stands.</p>
+{% endif %}
+{% if pats.rejections and st != "running" %}
+  <form method="post" action="/debrief/ask"><button class="btn small">Ask Claude for a sharper read</button></form>
+{% endif %}
+</div>

@@ -1,0 +1,32 @@
+{# One stuck task: the question, then the smaller version. it = {task, row}; used on the Desk and on /avoid #}
+{% set t = it.task %}{% set r = it.row %}{% set g = r.suggestion if r else {} %}
+<div class="card" style="overflow-wrap:anywhere"{% if r and r.status == "writing" %} hx-get="/avoid/row/{{ r.id }}" hx-trigger="load delay:3s" hx-swap="outerHTML"{% endif %}>
+{% if not r %}
+  <small class="muted">🪞 {{ t.title }} · {{ t.remaining_minutes|minutes }}</small><br>
+  <b>This one came back {{ t.carry_count }} time{{ "s" if t.carry_count != 1 }}. What's in the way?</b>
+  <form method="post" action="/avoid/ask/{{ t.id }}">
+    <button disabled hidden></button>{# Enter in the note must not pick the first answer #}
+    <div class="actions">{% for key, label in REASONS.items() %}<button class="btn small" name="reason" value="{{ key }}">{{ label }}</button>{% endfor %}</div>
+    <input type="text" name="note" maxlength="300" placeholder="One line, if you want (then tap an answer)" aria-label="Note (optional)" style="margin-top:10px">
+  </form>
+{% elif r.status == "writing" %}
+  <small class="muted">🪞 {{ t.title }}</small><br>
+  <span role="status">⏳ Writing a smaller version…</span>
+{% elif r.status == "ready" %}
+  <small class="muted">🪞 {{ t.title }} · “{{ REASONS.get(r.reason, r.reason) }}”</small><br>
+  {% if g.drop %}<b>Drop it?</b>
+  {% else %}<b>{{ g.title }}</b> <span class="chip">{{ g.minutes }} min</span>
+  <div style="margin:6px 0">👉 {{ g.tiny_step }}</div>{% endif %}
+  <small class="muted">{{ g.why }}</small>
+  <div class="actions">
+    <form method="post" action="/avoid/row/{{ r.id }}/accept"><button class="btn small primary">{{ "Drop it" if g.drop else "Use this" }}</button></form>
+    <form method="post" action="/avoid/row/{{ r.id }}/dismiss"><button class="btn small ghost">Keep it as it is</button></form>
+  </div>
+{% elif r.status == "accepted" %}
+  <div class="row between"><span>
+    {% if g.drop %}🗑 Dropped: {{ t.title }}
+    {% else %}✅ <b>{{ t.title }}</b> <span class="chip">{{ t.remaining_minutes }} min</span><br><small>👉 {{ t.tiny_step }}</small>{% endif %}
+    {% if r.before.rest_minutes %}<br><small class="muted">The other {{ r.before.rest_minutes|minutes }} stay in your list.</small>{% endif %}</span>
+    <form method="post" action="/avoid/row/{{ r.id }}/undo"><button class="btn small ghost">Undo</button></form></div>
+{% endif %}
+</div>

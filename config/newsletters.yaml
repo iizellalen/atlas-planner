@@ -1,0 +1,20 @@
+# Free RSS / Atom feeds read by the markets crunch (planner/terminal/crunch.py), once per run.
+# Newsletter detection rules live in planner/ingest/newsletters.py (category "trading" feeds the crunch).
+# Switch a feed off on the Crunch page (or set on: false here). Checked responding on 2026-12-08.
+feeds:
+  # general market news / wraps
+  - {name: CNBC Markets, url: "https://www.cnbc.com/id/10000664/device/rss/rss.html", topic: markets, on: true}
+  - {name: CNBC Top News, url: "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100003114", topic: markets, on: true}
+  - {name: MarketWatch Top Stories, url: "https://feeds.content.dowjones.io/public/rss/mw_topstories", topic: markets, on: true}
+  - {name: MarketWatch Market Pulse, url: "https://feeds.content.dowjones.io/public/rss/mw_marketpulse", topic: markets, on: true}
+  - {name: Investing.com News, url: "https://www.investing.com/rss/news.rss", topic: markets, on: true}
+  # macro and central banks
+  - {name: ECB press, url: "https://www.ecb.europa.eu/rss/press.html", topic: markets, on: true}
+  - {name: Fed press releases, url: "https://www.federalreserve.gov/feeds/press_all.xml", topic: markets, on: true}
+  # French / European markets
+  - {name: Le Figaro Bourse, url: "https://www.lefigaro.fr/rss/figaro_bourse.xml", topic: markets, on: true}
+  - {name: Investing.com France, url: "https://fr.investing.com/rss/news.rss", topic: markets, on: true}
+  # quant / market-structure reading
+  - {name: Abnormal Returns, url: "https://abnormalreturns.com/feed/", topic: markets, on: true}
+  - {name: Alpha Architect, url: "https://alphaarchitect.com/feed/", topic: markets, on: true}
+  - {name: arXiv q-fin, url: "https://rss.arxiv.org/rss/q-fin", topic: markets, on: true}

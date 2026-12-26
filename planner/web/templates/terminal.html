@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Terminal{% endblock %}
+{% block content %}
+<style>
+  .term-wrap { background:#0b0d14; border-radius:12px; padding:8px; height:min(70vh, 760px); min-height:320px; }
+  .term-wrap .xterm { height:100%; }
+  .term-bar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:8px; }
+  .term-status { font-size:.85rem; }
+  .term-out { white-space:pre-wrap; max-height:40vh; overflow:auto; font-size:.85rem; margin:8px 0 0; }
+</style>
+<h1>⌨️ Terminal</h1>
+<p class="muted">The real <code>claude</code> CLI, running in the Atlas folder with your Claude login. It asks before it edits
+  files or runs commands (normal permission prompts). Data changes go through <code>atlas</code> commands.</p>
+
+{% if not on %}
+<div class="card"><b>Terminal is off.</b> The app is set to listen on a non-loopback address (<code>PLANNNER_HOST</code>),
+  or <code>ATLAS_TERMINAL=off</code>. The terminal only runs when Atlas listens on 127.0.0.1.</div>
+{% elif not local %}
+<div class="card"><b>Only on this Mac.</b> Open <a href="http://localhost:8000/terminal" hx-boost="false">localhost:8000/terminal</a>
+  in a browser on the Mac itself. Phones and Tailscale never get a terminal.</div>
+{% else %}
+{% if not claude %}<div class="card"><b>claude not found.</b><pre class="term-out">{{ install_help }}</pre></div>{% endif %}
+<div class="card" id="terminal-app" data-token="{{ token }}" hx-boost="false">
+  <div class="term-bar">
+    <button type="button" class="btn primary small" data-act="attach">Connect</button>
+    <button type="button" class="btn small" data-act="restart" title="End this claude and start a new one">Restart</button>
+    <button type="button" class="btn small" data-act="continue" title="claude --continue: reopen the last conversation">Continue last chat</button>
+    <button type="button" class="btn small" data-act="kill">Stop</button>
+    <span class="term-status muted" data-status>Not connected.</span>
+  </div>
+  <div class="term-wrap"><div id="term" style="height:100%"></div></div>
+  <small class="muted">Closing the tab keeps this claude alive for 10 minutes: come back and press Connect.
+    Templates and JS/CSS changes show after a page reload; Python changes need the web app restarted
+    (<code>launchctl kickstart -k gui/$(id -u)/com.plannner.web</code>), which ends this terminal: then press
+    <b>Continue last chat</b>.</small>
+</div>
+
+<div class="card" id="claude-run" hx-boost="false">
+  <b>Ask Claude (one shot)</b> <small class="muted">claude -p, read-only atlas commands, 2 min max</small>
+  <div class="term-bar" style="margin-top:8px">
+    <button type="button" class="btn small" data-run="replan">🔁 Re-plan now</button>
+    <button type="button" class="btn small" data-run="morning">☀️ Morning debrief</button>
+    <button type="button" class="btn small" data-run="afternoon">🌤 Afternoon debrief</button>
+    <button type="button" class="btn small" data-run="night">🌙 Night debrief</button>
+  </div>
+  <pre class="term-out" data-out hidden></pre>
+</div>
+{% endif %}
+
+{% if debriefs %}
+<div class="card"><b>Last debriefs</b> <small class="muted">from the launchd jobs (data/debriefs/)</small>
+  {% for d in debriefs %}<pre class="term-out">{{ d.text }}</pre>{% endfor %}
+</div>
+{% endif %}
+
+{% if on and local %}
+<link rel="stylesheet" href="/static/vendor/xterm/xterm.css">
+<script src="/static/vendor/xterm/xterm.js"></script>
+<script src="/static/vendor/xterm/addon-fit.js"></script>
+<script src="/static/terminal.js?v=1"></script>
+{% endif %}
+{% endblock %}

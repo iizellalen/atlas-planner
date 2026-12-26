@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Stuck tasks{% endblock %}
+{% block content %}
+<h1>🪞 Stuck tasks</h1>
+<p class="muted">Tasks that keep coming back. Say what's in the way and get a smaller version. Nothing changes until you tap “Use this”.</p>
+{% for it in todo %}{% include "avoid_item.html" %}
+{% else %}<div class="card empty"><span class="ico" aria-hidden="true">🌤️</span><b>Nothing is stuck</b>No question for you right now.</div>{% endfor %}
+
+{% if answered %}
+<h2>Already answered</h2>
+{% for it in answered %}
+<details><summary>{{ it.task.title }} · came back {{ it.task.carry_count }}×</summary>{% include "avoid_item.html" %}</details>
+{% endfor %}
+{% endif %}
+
+{% if counts %}
+<h2>What was in the way</h2>
+<p>Most often: <b>{{ counts[0][0] }}</b></p>
+<div class="row">{% for label, n in counts %}<span class="chip">{{ label }} · {{ n }}</span>{% endfor %}</div>
+{% endif %}
+{% if past %}
+<div class="card">
+  {% for p in past %}
+  <div class="item"><span>{{ p.row.before.task.title if p.row.before else (p.task.title if p.task else "(deleted task)") }}<br>
+    <span class="t">{{ p.row.created_at|dt }} · {{ REASONS.get(p.row.reason, p.row.reason) }}{% if p.row.note %} · “{{ p.row.note }}”{% endif %} →
+      {% if p.row.status == "dismissed" %}kept as it is{% elif p.row.suggestion.drop %}dropped{% else %}{{ p.row.suggestion.title }}{% endif %}</span></span>
+    {% if p.can_undo %}<form method="post" action="/avoid/row/{{ p.row.id }}/undo"><button class="btn small ghost">Undo</button></form>{% endif %}</div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Re-plan{% endblock %}
+{% block content %}
+<small><a href="/checkin{% if day %}?day={{ day }}{% endif %}">← Check-in</a></small>
+<h1>Re-plan the rest of the week</h1>
+<p class="muted">Carried work goes into free time first; lighter blocks are pushed out only if needed. Nothing changes until you approve.</p>
+{% if proposal.result.is_empty %}
+  <div class="card">Nothing to change — the rest of your week still works. 👌</div>
+  {% for w in proposal.result.warnings %}<div class="flash warn">{{ w }}</div>{% endfor %}
+  <a class="btn" href="/">← Desk</a>
+{% else %}
+  <div class="card">
+    {% for line in proposal.lines() %}<p>• {{ line }}</p>{% endfor %}
+    {% if proposal.result.day_lines() %}<hr>{% for line in proposal.result.day_lines() %}<small>{{ line }}</small><br>{% endfor %}{% endif %}
+  </div>
+  {% for w in proposal.result.warnings %}<div class="flash warn">{{ w }}</div>{% endfor %}
+  <form method="post" action="/checkin/replan" class="actions">
+    <input type="hidden" name="fp" value="{{ fp }}"><input type="hidden" name="day" value="{{ day }}">
+    <button class="btn primary">✅ Approve re-plan</button>
+    <a class="btn" href="/checkin{% if day %}?day={{ day }}{% endif %}">Not now</a>
+  </form>
+{% endif %}
+{% if stuck %}<div class="flash warn">{{ stuck }} task(s) carried 3× need your decision — <a href="/checkin">decide on the check-in page</a>.</div>{% endif %}
+{% endblock %}

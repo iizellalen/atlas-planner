@@ -1,0 +1,311 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+<p class="muted">How I plan for you: calendars, energy, capacity, routines and notifications.</p>
+<nav class="tabs" aria-label="Settings sections">{% for key, label in tabs %}<a href="/settings?tab={{ key }}" class="{% if tab == key %}on{% endif %}">{{ label }}</a>{% endfor %}</nav>
+
+{% if tab == "calendars" %}
+  <p class="muted">Put your secret ADE iCal link in <code>.env</code> as <code>ADE_ICS_URL=…</code> (never paste it anywhere else).
+  Personal calendars: <code>PERSONAL_ICS_URLS=url1,url2</code> (read-only).</p>
+  <div class="stats">
+    <div class="stat"><small>ADE link</small><b>{{ "✅ set" if ade_ok else "❌ not set" }}</b></div>
+    <div class="stat"><small>Personal feeds</small><b>{{ n_personal }}</b></div>
+    <div class="stat"><small>Mode</small><b>{{ mode }}</b></div>
+  </div>
+  {% if mode == "demo" %}<div class="flash warn">You're in demo mode: imports go to the demo database. Switch to <b>My data</b> first.</div>{% endif %}
+  <form method="post" action="/settings/calendars" class="card">
+    <label class="inline"><input type="checkbox" name="ade_enabled" value="1" {% if get("ade_enabled") %}checked{% endif %}> Use ADE</label>
+    <label class="inline"><input type="checkbox" name="personal_cal_enabled" value="1" {% if get("personal_cal_enabled") %}checked{% endif %}> Use personal calendars</label>
+    <div class="actions">
+      <button class="btn" name="action" value="save">Save</button>
+      <button class="btn primary" name="action" value="import_ade" {% if not ade_ok %}disabled{% endif %}>⬇️ Import ADE now</button>
+      <button class="btn" name="action" value="import_personal" {% if not n_personal %}disabled{% endif %}>⬇️ Import personal</button>
+      <button class="btn" name="action" value="reclassify">🔁 Re-apply subject rules</button>
+    </div>
+  </form>
+  {% if runs %}
+  <details class="card"><summary>Import history ({{ runs|length }})</summary>
+  <div class="scroll-x"><table class="tbl"><thead><tr><th>When</th><th>Source</th><th>OK</th><th>New</th><th>Changed</th><th>Cancelled</th><th>Note</th></tr></thead><tbody>
+  {% for r in runs %}<tr><td data-l="When">{{ r.ts|dt }}</td><td data-l="Source">{{ r.source }}</td><td data-l="OK">{{ "✅" if r.ok else "❌" }}</td>
+    <td data-l="New">{{ r.added }}</td><td data-l="Changed">{{ r.updated }}</td><td data-l="Cancelled">{{ r.cancelled }}</td><td data-l="Note" class="full">{{ r.message }}</td></tr>{% endfor %}
+  </tbody></table></div>
+  </details>
+  {% endif %}
+  {% if unknown %}<h2>Titles with no subject</h2><p class="muted">Add a pattern in <code>config/subjects.yaml</code>, then <i>Re-apply</i>:</p>
+  <pre>{{ unknown|join("\n") }}</pre>{% endif %}
+
+{% elif tab == "energy" %}
+  <p class="muted">When can flexible work happen, and how fresh are you? High-energy windows are used first.</p>
+  <form method="post" action="/settings/energy" class="card">
+    {{ m.table_editor("ew", [
+      {"name": "day", "label": "Day", "type": "select", "options": day_opts},
+      {"name": "start", "label": "Start", "type": "time"},
+      {"name": "end", "label": "End", "type": "time"},
+      {"name": "energy", "label": "Energy", "type": "select", "options": ["high", "medium", "low"]}], rows, blank=2) }}
+    <div class="actions"><button class="btn primary">Save windows</button></div>
+  </form>
+  <div class="sec-head"><h2>Learned from your start rate <span class="count">last 8 weeks</span></h2></div>
+  {% for x in learned %}
+    <form method="post" action="/settings/energy/learn/{{ x.window.id }}" class="lrow">
+      <span>{{ WEEKDAYS_EN[x.window.weekday] }} {{ x.window.start_time }}–{{ x.window.end_time }}: you started
+        {{ x.started }}/{{ x.total }} ({{ "%d%%"|format(x.rate * 100) }}) → <b>{{ x.level }}</b> instead of {{ x.window.level }}</span>
+      <span class="acts"><input type="hidden" name="level" value="{{ x.level }}"><button class="btn small">Apply</button></span>
+    </form>
+  {% else %}<p class="muted">No change suggested (each window needs ≥ 4 checked-in blocks).</p>{% endfor %}
+
+{% elif tab == "capacity" %}
+  <p class="muted">Daily cap = real work you can do (not counting classes or gym). Be realistic: 2–2.5 h on weeknights.</p>
+  <form method="post" action="/settings/capacity" class="card">
+    {% set caps = get("daily_cap_min") %}
+    <div class="fields">{% for d in WEEKDAYS_EN %}<div><label>{{ d }} (min)</label><input type="number" name="cap{{ loop.index0 }}" value="{{ caps.get(loop.index0|string, 0) }}" step="15" min="0" max="720"></div>{% endfor %}</div>
+    <div class="fields">
+      {% for key, label in [("buffer_between_min", "Buffer between blocks (min)"), ("home_buffer_min", "Buffer after getting home (min)"),
+          ("commute_min", "Commute school → home (min)"), ("max_block_min", "Max block length (min)"), ("min_chunk_min", "Min chunk (min)"),
+          ("homework_finish_days_before", "Finish homework N day(s) before"), ("homework_time_min", "Homework time Mon–Fri (min, 0 = off)"), ("alarm_minutes_before", "Alarm before a block (min)"),
+          ("replan_min_gain_min", "Re-plan: move an approved block only for ≥ (min)"), ("lead_min", "New blocks start at least … from now (min)")] %}
+        <div><label>{{ label }}</label><input type="number" name="{{ key }}" value="{{ get(key) }}"></div>
+      {% endfor %}
+    </div>
+    <div class="actions"><button class="btn primary">Save capacity</button></div>
+  </form>
+
+{% elif tab == "routines" %}
+  <p class="muted">Fixed every day, never moved. Gym is never placed within N hours of bedtime.</p>
+  <form method="post" action="/settings/routines" class="card">
+    {% set bt = get("bedtime") %}
+    <label>Bedtime</label>
+    <div class="fields">{% for d in WEEKDAYS_EN %}<div><label>{{ d }}</label><input name="bt{{ loop.index0 }}" value="{{ bt.get(loop.index0|string, '23:00') }}" inputmode="numeric"></div>{% endfor %}</div>
+    <label>Meals (days as <code>Mon,Tue,…</code>)</label>
+    {{ m.table_editor("meal", [
+      {"name": "title", "label": "Title", "type": "text"},
+      {"name": "days", "label": "Days", "type": "text", "placeholder": "Mon,Tue,Wed"},
+      {"name": "start", "label": "Start", "type": "time"},
+      {"name": "end", "label": "End", "type": "time"}], meals, blank=1) }}
+    <div class="actions"><button class="btn primary">Save routines</button></div>
+  </form>
+
+{% elif tab == "gym" %}
+  <form method="post" action="/settings/gym" class="card">
+    <label class="inline"><input type="checkbox" name="gym_enabled" value="1" {% if get("gym_enabled") %}checked{% endif %}> Plan gym sessions</label>
+    <div class="fields">
+      <div><label>Sessions / week</label><input type="number" name="target" value="{{ get('gym_target_per_week') }}" min="0" max="7"></div>
+      <div><label>Session incl. travel (min)</label><input type="number" name="minutes" value="{{ get('gym_minutes') }}" step="5"></div>
+      <div><label>Rest days between</label><input type="number" name="rest" value="{{ get('gym_min_days_between') }}" min="0" max="3"></div>
+      <div><label>Not within … h of bedtime</label><input type="number" name="gap" value="{{ get('gym_bedtime_gap_h') }}" step="0.5"></div>
+    </div>
+    <label>When the gym is possible</label>
+    {{ m.table_editor("gw", [
+      {"name": "day", "label": "Day", "type": "select", "options": day_opts},
+      {"name": "start", "label": "Start", "type": "time"},
+      {"name": "end", "label": "End", "type": "time"}], gym_rows, blank=1) }}
+    <div class="actions"><button class="btn primary">Save gym</button></div>
+  </form>
+
+{% elif tab == "assistant" %}
+  <p class="muted">The corner chat 💬 proposes changes as cards; nothing changes until you tap <b>Apply</b>.
+  Pick the AI in <code>.env</code>: <code>LLM_PROVIDER=gemini</code> + <code>GEMINI_API_KEY=…</code> (free key from Google AI Studio),
+  <code>groq</code> + <code>GROQ_API_KEY</code>, or <code>ollama</code> (runs on this Mac, no key). Restart the app after editing <code>.env</code>.
+  Without an AI, built-in rules answer the suggestions and simple commands.</p>
+  <div class="stats"><div class="stat"><small>Provider (.env)</small><b>{{ llm_provider }}</b></div></div>
+  <form method="post" action="/settings/assistant" class="card">
+    <label class="inline"><input type="checkbox" name="assistant_enabled" value="1" {% if get("assistant_enabled") %}checked{% endif %}> Assistant on</label>
+    <label class="inline"><input type="checkbox" name="assistant_ai_estimates" value="1" {% if get("assistant_ai_estimates") %}checked{% endif %}> AI estimates for items added without a duration (else the built-in guess)</label>
+    <label class="inline"><input type="checkbox" name="llm_ollama_fallback" value="1" {% if get("llm_ollama_fallback") %}checked{% endif %}> If the hosted AI fails or hits its free limit, try Ollama on this Mac first</label>
+    {% set models = get("llm_models") %}
+    <div class="fields">
+      <div><label for="m-g">Gemini model</label><input id="m-g" name="model_gemini" value="{{ models.get('gemini', '') }}"></div>
+      <div><label for="m-q">Groq model</label><input id="m-q" name="model_groq" value="{{ models.get('groq', '') }}"></div>
+      <div><label for="m-o">Ollama model</label><input id="m-o" name="model_ollama" value="{{ models.get('ollama', '') }}"></div>
+      <div><label for="m-n">Cards per answer</label><input id="m-n" type="number" name="assistant_max_actions" value="{{ get('assistant_max_actions') }}" min="1" max="12"></div>
+    </div>
+    <p class="hint">Privacy: the free Gemini tier may use what you send to improve Google's products. Only this week's
+    blocks, tasks, deadlines and planning settings are sent (never emails). Ollama keeps everything on this Mac.</p>
+    <div class="actions"><button class="btn primary">Save assistant settings</button></div>
+  </form>
+
+{% elif tab == "claude" %}
+  <p class="muted">Atlas's Claude runs the <code>claude</code> CLI on your Pro plan (€0, no API key). It reads everything new
+  (mail you didn't hide, your apps, check-ins, chat), updates its memory, does small things you can undo and proposes the rest.
+  On the weekly run it writes next week's proposal; the planner checks every block and you approve it.</p>
+  <form method="post" action="/settings/claude" class="card">
+    <label class="inline"><input type="checkbox" name="think_enabled" value="1" {% if get("think_enabled") %}checked{% endif %}> Thinking runs on</label>
+    <div class="fields">
+      <div><label for="c-t">Run times (comma-separated)</label><input id="c-t" name="think_times" value="{{ get('think_times')|join(', ') }}"></div>
+      <div><label for="c-w">Weekly planning run</label><input id="c-w" name="think_weekly" value="{{ get('think_weekly') }}" placeholder="Sun 18:30"></div>
+      <div><label for="c-m">Model (runs + chat)</label><input id="c-m" name="claude_model" value="{{ get('claude_model') }}" placeholder="sonnet"></div>
+      <div><label for="c-o">Timeout (s)</label><input id="c-o" type="number" name="think_timeout_s" value="{{ get('think_timeout_s') }}" min="60" max="900"></div>
+    </div>
+    <p class="hint">A cheaper model (sonnet, haiku) uses less of your Pro plan's limits. A missed run is caught up once when the Mac wakes.</p>
+    <h3>📰 Tech brief</h3>
+    <label class="inline"><input type="checkbox" name="brief_enabled" value="1" {% if get("brief_enabled") %}checked{% endif %}> Daily + weekly brief on</label>
+    <label class="inline"><input type="checkbox" name="brief_notify" value="1" {% if get("brief_notify") %}checked{% endif %}> Send “Your tech brief is ready”</label>
+    <div class="fields">
+      <div><label for="b-d">Daily brief at</label><input id="b-d" name="brief_daily_time" value="{{ get('brief_daily_time') }}" placeholder="07:00"></div>
+      <div><label for="b-w">Weekly brief</label><input id="b-w" name="brief_weekly" value="{{ get('brief_weekly_day')|capitalize }} {{ get('brief_weekly_time') }}" placeholder="Sun 18:00"></div>
+    </div>
+    <p class="hint">Written with web search on your Pro plan (counts toward its limits). Missed while the Mac slept: the daily one is caught up until 13:00, the weekly one until Monday 12:00.</p>
+    <h3>📈 Markets crunch</h3>
+    <label class="inline"><input type="checkbox" name="markets_enabled" value="1" {% if get("markets_enabled") %}checked{% endif %}> Daily + weekly crunch on</label>
+    <label class="inline"><input type="checkbox" name="markets_feeds" value="1" {% if get("markets_feeds") %}checked{% endif %}> Include the free online feeds</label>
+    <div class="fields">
+      <div><label for="k-d">Daily crunch at</label><input id="k-d" name="markets_daily_time" value="{{ get('markets_daily_time') }}" placeholder="06:45"></div>
+      <div><label for="k-w">Weekly crunch</label><input id="k-w" name="markets_weekly" value="{{ get('markets_weekly_day')|capitalize }} {{ get('markets_weekly_time') }}" placeholder="Sun 18:00"></div>
+      <div><label for="k-b">Input budget (KB)</label><input id="k-b" type="number" name="markets_budget_kb" value="{{ get('markets_budget_kb') }}" min="10" max="200"></div>
+    </div>
+    <p class="hint">Your “trading” newsletters + the feeds on the Crunch page, summarised by Claude with no tools (weekly: twice the budget). One Claude run at a time with the tech brief.</p>
+    <div class="actions"><button class="btn primary">Save</button></div>
+  </form>
+  <h2>Thinking runs</h2>
+  <div class="card"><table class="table"><thead><tr><th>When</th><th>Kind</th><th>Status</th><th>Model</th><th>Tokens in / out</th><th>Time</th><th>API price</th></tr></thead><tbody>
+  {% for r in think_runs %}<tr><td>{{ r.started_at|dt }}</td><td>{{ r.kind }}</td><td>{{ r.status }}{% if r.error %} <small class="muted">{{ r.error[:60] }}</small>{% endif %}</td>
+    <td>{{ r.model }}</td><td>{{ (r.usage or {}).get("input_tokens", "–") }} / {{ (r.usage or {}).get("output_tokens", "–") }}</td>
+    <td>{{ "%.0f"|format(r.duration_s) }} s</td><td>${{ "%.3f"|format(r.cost_usd) }}</td></tr>
+  {% else %}<tr><td colspan="7" class="muted">No run yet.</td></tr>{% endfor %}</tbody></table>
+  <p class="hint">"API price" is what the same run would cost on the API; on your Pro plan it's €0 but counts toward your usage limits.</p></div>
+
+{% elif tab == "revision" %}
+  <form method="post" action="/settings/revision" class="card">
+    {% set weekly = get('revision_mode') != 'spaced' %}
+    <div class="fields">
+      <div><label>Mode</label><select name="mode">
+        <option value="weekly" {% if weekly %}selected{% endif %}>Weekly: next two IEs</option>
+        <option value="spaced" {% if not weekly %}selected{% endif %}>Spaced sessions per topic (old)</option></select></div>
+    </div>
+    <h3>Weekly mode</h3>
+    <p class="muted">IE #1 = first exam after this week's Sunday, IE #2 = the next one (both within N days of that Sunday).
+    Weekdays: Mon–Fri only, days with the most high-energy free time first. Weekend (IE #1): a first block at the
+    start time, other tasks after it, then the rest of the day's revision.</p>
+    <div class="fields">
+      <div><label>IE #1 on weekdays (min)</label><input type="number" name="near_wd" value="{{ get('revision_near_weekday_min') }}" step="30" min="0"></div>
+      <div><label>IE #2 on weekdays (min)</label><input type="number" name="next_wd" value="{{ get('revision_next_weekday_min') }}" step="30" min="0"></div>
+      <div><label>Weekday block (min)</label><input type="number" name="wd_block" value="{{ get('revision_weekday_block_min') }}" step="15" min="60" max="240"></div>
+      <div><label>IE #1 Saturday and Sunday (min each)</label><input type="number" name="we_day" value="{{ get('revision_weekend_day_min') }}" step="30" min="0"></div>
+      <div><label>Weekend first block (min)</label><input type="number" name="we_first" value="{{ get('revision_weekend_first_min') }}" step="30" min="60" max="360"></div>
+      <div><label>Weekend start</label><input name="we_start" value="{{ get('revision_weekend_start') }}" placeholder="10:00"></div>
+      <div><label>IEs within N days of Sunday</label><input type="number" name="ie_horizon" value="{{ get('revision_ie_horizon_days') }}" min="7" max="60"></div>
+    </div>
+    <h3>Spaced mode</h3>
+    <div class="fields">
+      <div><label>Session length (min)</label><input type="number" name="session" value="{{ get('revision_session_min') }}" step="5"></div>
+      <div><label>Gap = share of days left</label><input type="number" name="gap" value="{{ get('revision_gap_fraction') }}" step="0.05"></div>
+      <div><label>Last session N days before</label><input type="number" name="last" value="{{ get('revision_last_days_before') }}" min="1" max="3"></div>
+      <div><label>Start at most N days before</label><input type="number" name="horizon" value="{{ get('revision_horizon_days') }}" min="7" max="60"></div>
+    </div>
+    <p class="muted">Sessions per topic depend on your confidence: 1–2 → 4 sessions, 3 → 3, 4–5 → 2.</p>
+    <div class="actions"><button class="btn primary">Save revision settings</button></div>
+  </form>
+
+{% elif tab == "slots" %}
+  <p class="muted"><b>protected</b> = pinned personal time (date night, family call…): fixed, never moved.<br>
+  <b>backlog</b> = backlog-killer slot (C++, code de la route, books, this app): proposed at exactly this time every week.
+  Unticking “active” switches a slot off (nothing is ever deleted).</p>
+  <form method="post" action="/settings/slots" class="card">
+    {{ m.table_editor("sl", [
+      {"name": "id", "label": "#", "type": "hidden"},
+      {"name": "kind", "label": "Kind", "type": "select", "options": ["protected", "backlog"]},
+      {"name": "title", "label": "Title", "type": "text"},
+      {"name": "day", "label": "Day", "type": "select", "options": day_opts},
+      {"name": "start", "label": "Start", "type": "time"},
+      {"name": "minutes", "label": "Minutes", "type": "number", "step": 5},
+      {"name": "tiny", "label": "Tiny step", "type": "text", "full": True},
+      {"name": "active", "label": "Active", "type": "check"}], slots, blank=1, allow_delete=False) }}
+    <div class="actions"><button class="btn primary">Save slots</button></div>
+  </form>
+
+{% elif tab == "plan" %}
+  <form method="post" action="/settings/plan">
+  <div class="card">
+    <h2>Solver</h2>
+    <div class="seg">{% for v, lab in [("greedy", "Greedy (fast)"), ("cpsat", "CP-SAT (better, ~5 s)")] %}
+      <label><input type="radio" name="solver" value="{{ v }}" {% if get("solver") == v %}checked{% endif %}><span>{{ lab }}</span></label>{% endfor %}</div>
+    <small>CP-SAT starts from the greedy plan and tries to fit more, avoid blocks starting after
+      <input name="late_after" value="{{ get('late_after') }}" style="max-width:70px">, and avoid two heavy blocks in a row.
+      {% if not cpsat_ok %}⚠️ OR-Tools isn't installed: greedy is used.{% endif %}</small>
+  </div>
+  <div class="card">
+    <h2>Exam crunch &amp; revision</h2>
+    <label class="inline"><input type="checkbox" name="crunch_enabled" value="1" {% if get("crunch_enabled") %}checked{% endif %}> 🔥 Exam crunch: 5 days before an exam, revision first; backlog slots and low-priority courses pause</label>
+    <label class="inline"><input type="checkbox" name="interleave" value="1" {% if get("interleave") %}checked{% endif %}> 🔀 Saturday “mixed problems” session per exam (interleaving)</label>
+  </div>
+  <div class="card">
+    <h2>On campus</h2>
+    <div class="row"><label class="inline"><input type="checkbox" name="gap_finder" value="1" {% if get("gap_finder") %}checked{% endif %}> Use free gaps between classes of at least</label>
+      <input type="number" name="gap_min_min" value="{{ get('gap_min_min') }}" aria-label="Minimum gap (minutes)" style="max-width:96px" step="15"> <small>min, lunch excluded</small></div>
+    <div class="row"><label class="inline"><input type="checkbox" name="library_suggest" value="1" {% if get("library_suggest") %}checked{% endif %}> 📚 Early-finish days: 1 h at the library when the last class ends before</label>
+      <input name="library_until" value="{{ get('library_until') }}" aria-label="Library time" style="max-width:96px"></div>
+    <label class="inline"><input type="checkbox" name="study_after_gym" value="1" {% if get("study_after_gym") %}checked{% endif %}> Study window right after each gym session</label>
+  </div>
+  <div class="card">
+    <h2>Sleep</h2>
+    <label class="inline"><input type="checkbox" name="sleep_backward" value="1" {% if get("sleep_backward") %}checked{% endif %}> Bedtime counted back from tomorrow's first class</label>
+    <div class="fields">
+      <div><label>Sleep (hours)</label><input type="number" name="sleep_hours" value="{{ get('sleep_hours') }}" step="0.5"></div>
+      <div><label>Morning routine (min)</label><input type="number" name="morning_routine_min" value="{{ get('morning_routine_min') }}" step="5"></div>
+      <div><label>Wind-down before bed (min)</label><input type="number" name="wind_down_min" value="{{ get('wind_down_min') }}" step="5"></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Gym, courses, commitment</h2>
+    <div class="fields">
+      <div><label>Gym split rotation (comma-separated, empty = none)</label><input name="gym_splits" value="{{ get('gym_splits')|join(', ') }}"></div>
+      <div><label>Max active self-paced courses</label><input type="number" name="max_active_courses" value="{{ get('max_active_courses') }}" min="1"></div>
+    </div>
+    <label class="inline"><input type="checkbox" name="commitment_reason_required" value="1" {% if get("commitment_reason_required") %}checked{% endif %}> 🪨 Skipping a big-rock block needs a written reason</label>
+  </div>
+  <details class="card"><summary>Goal split (% of study time, for the Sunday review)</summary>
+    <div class="fields">{% for c in categories %}<div><label>{{ c|label }}</label><input type="number" name="goal_{{ c }}" value="{{ goal_split.get(c, 0) }}" min="0" max="100"></div>{% endfor %}</div>
+  </details>
+    {% for name in ["exam", "holiday"] %}{% set t = templates.get(name, {}) %}
+  <details class="card"><summary>{{ template_labels[name] }} template</summary>
+    <div class="fields">{% for d in WEEKDAYS_EN %}<div><label>{{ d }} cap (min)</label><input type="number" name="{{ name }}_cap{{ loop.index0 }}" value="{{ (t.get('daily_cap_min') or {}).get(loop.index0|string, 0) }}" step="15"></div>{% endfor %}
+      <div><label>Gym sessions</label><input type="number" name="{{ name }}_gym" value="{{ t.get('gym_target', 2) }}" min="0" max="7"></div></div>
+    <label class="inline"><input type="checkbox" name="{{ name }}_backlog" value="1" {% if t.get("backlog", True) %}checked{% endif %}> Backlog-killer slots on</label>
+  </details>
+    {% endfor %}
+    <div class="sticky-save actions"><button class="btn primary">Save planning rules</button></div>
+  </form>
+
+{% elif tab == "notify" %}
+  <div class="stats">
+    <div class="stat"><small>Sending</small><b>{{ "🧪 dry-run" if dry_run else "📤 real" }}</b></div>
+    <div class="stat"><small>WhatsApp (CallMeBot)</small><b>{{ "✅ set" if wa_ok else "— not set" }}</b></div>
+    <div class="stat"><small>ntfy (backup)</small><b>{{ "✅ set" if ntfy_ok else "— not set" }}</b></div>
+  </div>
+  <p class="muted">Order: {{ channels|join(" → ") }} · links point to <code>{{ public_url }}</code>.
+  {% if dry_run %}Dry-run: messages only appear in the outbox below. Set <code>NOTIFY_DRY_RUN=false</code> in <code>.env</code> to really send.{% endif %}
+  {% if mode == "demo" %}<br>Demo mode never sends anything. The background job always uses your real data.{% endif %}</p>
+  <form method="post" action="/settings/notify" class="card">
+    <div class="row"><label class="inline"><input type="checkbox" name="notify_morning" value="1" {% if get("notify_morning") %}checked{% endif %}> ☀️ Morning brief at</label>
+      <input name="morning_brief_time" value="{{ get('morning_brief_time') }}" aria-label="Morning brief time" style="max-width:110px" inputmode="numeric"></div>
+    <div class="row"><label class="inline"><input type="checkbox" name="notify_nudges" value="1" {% if get("notify_nudges") %}checked{% endif %}> ⏰ Nudge before each block (min)</label>
+      <input type="number" name="nudge_lead_min" value="{{ get('nudge_lead_min') }}" aria-label="Nudge minutes before" style="max-width:110px"></div>
+    <div class="row"><label class="inline"><input type="checkbox" name="notify_debrief" value="1" {% if get("notify_debrief") %}checked{% endif %}> 🌙 Night debrief at</label>
+      <input name="debrief_time" value="{{ get('debrief_time') }}" aria-label="Night debrief time" style="max-width:110px" inputmode="numeric"></div>
+    <div class="actions">
+      <button class="btn primary" name="action" value="save">Save</button>
+      <button class="btn" name="action" value="test">Send test message</button>
+      <button class="btn" name="action" value="run">Run the background check now</button>
+    </div>
+    <p class="muted">Catch-up rules if the Mac was asleep: morning brief &gt; 2 h late → short catch-up instead;
+    nudges for blocks that already ended → skipped; night debrief → sent on wake until noon the next day.</p>
+  </form>
+  <div class="sec-head"><h2>Outbox</h2></div>
+  {% for o in outbox %}
+    <div class="lrow"><div class="body"><div class="meta">{{ o.created_at|dt }} · {{ o.kind }} · <b>{{ o.status }}</b>{% if o.channel %} via {{ o.channel }}{% endif %}</div>
+      <div style="white-space:pre-line; margin-top:4px">{{ o.text }}</div>{% if o.link %}<a class="meta" href="{{ o.link }}">{{ o.link }}</a>{% endif %}
+      {% if o.error %}<div class="meta" style="color:var(--err)">{{ o.error }}</div>{% endif %}</div></div>
+  {% else %}<div class="card empty"><span class="ico" aria-hidden="true">📭</span><b>Nothing sent yet</b></div>{% endfor %}
+
+{% elif tab == "data" %}
+  <p>Database: <code>{{ db_label }}</code><br>Exports: <code>{{ export_dir }}</code></p>
+  {% if mode == "demo" %}
+  <form method="post" action="/settings/data"><button class="btn" name="action" value="reset_demo">♻️ Reset demo data</button></form>
+  {% endif %}
+  <div class="sec-head"><h2>Action log</h2><small>Everything that changed your plan</small></div>
+  {% for a in log %}<div class="lrow"><div class="body"><div class="title">{{ a.action }}</div>
+    <div class="meta">{{ a.ts|dt }} · {{ a.actor }} · {{ (a.payload|string)[:140] }}</div></div></div>
+  {% else %}<p class="muted">Nothing yet.</p>{% endfor %}
+{% endif %}
+{% endblock %}

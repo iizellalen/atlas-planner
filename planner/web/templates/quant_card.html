@@ -1,0 +1,9 @@
+{# Desk fragment: today's quant question, or one line once it is answered #}
+{% if rep.correct is none %}
+<section class="card" aria-label="Quant question of the day">
+  <div class="row between"><b>🎲 Quant rep</b><small class="muted">{{ topic }} · 5 min</small></div>
+  {% include "quant_form.html" %}
+</section>
+{% else %}
+<p class="muted" style="margin:6px 0"><a href="/quant">🎲 done today · {{ week }} this week</a></p>
+{% endif %}

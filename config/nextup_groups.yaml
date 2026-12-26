@@ -1,0 +1,9 @@
+# NextUp group name -> Atlas category (used when a NextUp task becomes an Atlas task).
+# Categories: homework, revision, project, course, gym, admin (= "Admin & life"), personal, other.
+# A group that isn't listed here becomes "other". Names are matched ignoring upper/lower case.
+groups:
+  University: homework
+  Personal: personal
+  Projects: project
+  Health: admin  # doctor, pharmacy… (gym sessions are planned by Atlas itself)
+  Administrative: admin

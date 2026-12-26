@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Week{% endblock %}
+{% block content %}
+{% set back = "/week?ws=" ~ (ws|iso) %}
+<div class="toolbar">
+  <div class="left">
+    <h1 style="margin:0">Week of {{ ws.day }} {{ ws.strftime("%b") }}</h1>
+    {% if proposed %}<span class="chip st-proposed">Draft · {{ proposed|length }} proposed</span>
+    {% elif approved %}<span class="chip st-done"><span class="dot" aria-hidden="true"></span>Approved</span>
+    {% else %}<span class="chip">Not planned yet</span>{% endif %}
+  </div>
+  <div class="right">
+    <form method="post" action="/week/generate"><input type="hidden" name="ws" value="{{ ws|iso }}">
+      <button class="btn" title="Re-plans proposed blocks. Approved and accepted blocks are kept.">🧠 Generate proposal</button></form>
+    <form method="post" action="/week/approve"><input type="hidden" name="ws" value="{{ ws|iso }}">
+      <button class="btn primary" {% if not proposed %}disabled{% endif %}>✅ Approve week{% if proposed %} ({{ proposed|length }}){% endif %}</button></form>
+  </div>
+</div>
+{{ m.week_nav("/week", ws, this_ws) }}
+<p class="muted">Proposed blocks are dashed. Nothing is final until you press <b>Approve week</b>.</p>
+{% for w in warnings %}<div class="flash warn">{{ w }}</div>{% endfor %}
+
+{# ---------------------------------------------------------------- day strip #}
+<nav class="days" aria-label="Days">
+{% for d, uc in cap.per_day.items() %}
+  <a class="day{{ ' today' if d == today }}" href="#d-{{ d|iso }}" aria-label="{{ WEEKDAYS_FULL[d.weekday()] }}: {{ uc[0]|minutes }} of {{ uc[1]|minutes }} planned">
+    <small>{{ WEEKDAYS_EN[d.weekday()] }}</small><b>{{ d.day }}</b>
+    <span class="load" aria-hidden="true"><i style="width:{{ ((uc[0] / uc[1]) if uc[1] else 0)|pct }}%"></i></span></a>
+{% endfor %}
+</nav>
+
+{# ---------------------------------------------------------------- desktop: the grid + tray (drag and drop) #}
+<div class="week-grid" id="board" data-ws="{{ ws|iso }}">
+  <p class="hint board-hint">Drag blocks to move them · click an empty slot to add · <kbd>⌘Z</kbd> / <kbd>Ctrl+Z</kbd> undo, <kbd>⇧⌘Z</kbd> redo.
+    Approved blocks ask before moving; new blocks are proposed until you approve.
+    <span class="undo-btns"><button type="button" class="btn small ghost" data-undo disabled>↶ Undo</button><button type="button" class="btn small ghost" data-redo disabled>↷ Redo</button></span></p>
+  {{ grid }}
+  {% include "_board.html" %}
+</div>
+<script src="/static/week-board.js?v=2" defer></script>
+
+{# ---------------------------------------------------------------- phone: the agenda #}
+<div class="agenda">
+{% if not blocks %}<div class="card empty"><span class="ico" aria-hidden="true">🧠</span><b>No blocks yet</b>Press <b>Generate proposal</b>: I'll draft a week around your classes.</div>{% endif %}
+{% for d, day_blocks in by_day %}
+  {% set rows = (fixed_by_day[d] + day_blocks)|sort(attribute="start") %}
+  {% if rows and (d >= today or ws != this_ws) %}{# this week: today and the following days only #}
+  <div class="list-day" id="d-{{ d|iso }}">{{ "Today · " if d == today }}{{ WEEKDAYS_FULL[d.weekday()] }} {{ d.day }}</div>
+  {% for it in rows %}
+    {% if it.id is defined %}
+    <div class="lrow{{ ' proposed' if it.state == 'proposed' }}" style="border-left-color:{{ it.kind|color }}">
+      <div class="body"><div class="title"><a href="/blocks/{{ it.id }}" style="color:inherit">{{ it.title }}</a></div>
+        <div class="meta">{{ it.start|hhmm }}–{{ it.end|hhmm }} · {{ it.kind|label }}{% if it.tiny_step and not it.result %} · 👉 {{ it.tiny_step }}{% endif %}</div></div>
+      {{ m.status(it.result, "proposed" if it.state == "proposed" and not it.locked else "approved") }}
+      {% if not it.result %}
+      <div class="acts" style="flex-basis:100%">
+        {% if it.state == "proposed" and not it.locked %}
+          <form method="post" action="/blocks/{{ it.id }}/accept"><input type="hidden" name="back" value="{{ back }}"><button class="btn small">Accept</button></form>
+        {% endif %}
+        <a class="btn small" href="/blocks/{{ it.id }}/move?back={{ back }}">Move</a>
+        <form method="post" action="/blocks/{{ it.id }}/drop"><input type="hidden" name="back" value="{{ back }}"><button class="btn small danger">Remove</button></form>
+      </div>
+      {% endif %}
+    </div>
+    {% else %}
+    <div class="lrow" style="border-left-color:{{ 'var(--exam)' if it.kind == 'exam' else ('#A78BFA' if it.kind in ('personal', 'protected') else 'var(--class)') }}">
+      <div class="body"><div class="title">{{ "📝 " if it.kind == "exam" }}{{ it.title }}</div>
+        <div class="meta">{{ it.start|hhmm }}–{{ it.end|hhmm }}{% if it.sub %} · {{ it.sub }}{% endif %}</div></div>
+      {% if it.kind == "exam" %}<span class="chip st-exam">Exam</span>{% endif %}
+      {% if it.event_id %}<form method="post" action="/events/{{ it.event_id }}/skip"><input type="hidden" name="back" value="{{ back }}"><button class="btn small ghost">Skip</button></form>{% endif %}
+    </div>
+    {% endif %}
+  {% endfor %}
+  {% endif %}
+{% endfor %}
+</div>
+
+{# ---------------------------------------------------------------- side cards #}
+<div class="week-side">
+  <div class="card">
+    <div class="sec-head" style="margin-top:0"><h2>Capacity</h2><small class="num">{{ cap.label() }}</small></div>
+    {{ m.bar(cap.used / cap.cap if cap.cap else 0) }}
+    <div class="stats" style="grid-template-columns:repeat(2, minmax(0, 1fr))">
+      <div class="stat"><b>{{ proposed|length }}</b><small>proposed</small></div>
+      <div class="stat"><b>{{ approved|length }}</b><small>approved</small></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Week type</h2>
+    <form method="post" action="/week/template">
+      <input type="hidden" name="ws" value="{{ ws|iso }}">
+      <label for="tpl" class="sr">Week type</label>
+      <div class="row" style="flex-wrap:nowrap">
+        <select id="tpl" name="template">{% for key, label in template_labels.items() %}<option value="{{ key }}" {% if key == template %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+        <button class="btn small">Set</button>
+      </div>
+      {% if suggested != template %}<p class="hint">💡 Suggested: {{ template_labels[suggested] }} (exam this week)</p>{% endif %}
+    </form>
+    <div class="actions">
+      <a class="btn small" href="/history?ws={{ ws|iso }}">🕓 History</a>
+      {% if approved %}<a class="btn small" href="/week/export.ics?ws={{ ws|iso }}" hx-boost="false" download>📤 Export .ics</a>
+      <a class="btn small" href="/week/print?ws={{ ws|iso }}" hx-boost="false">🖨️ Print</a>{% endif %}
+    </div>
+  </div>
+  <div class="card">
+    <h2>Legend</h2>
+    <div class="row">{{ m.status("done") }}{{ m.status("half") }}{{ m.status("missed") }}{{ m.status(None) }}{{ m.status(None, "proposed") }}<span class="chip st-exam">Exam</span></div>
+  </div>
+  {% if why %}
+  <div class="card">
+    <h2>💡 Why this plan?</h2>
+    {% for line in why %}<p class="muted">{{ line }}</p>{% endfor %}
+    <a class="btn small ghost" href="/week/why?ws={{ ws|iso }}">Explain in plain words</a>
+  </div>
+  <form method="post" action="/week/edit" class="card span">
+    <h2>✏️ Change in words</h2>
+    <input type="hidden" name="ws" value="{{ ws|iso }}">
+    <div class="capture"><label for="edit" class="sr">Change in words</label>
+      <input id="edit" type="text" name="text" maxlength="300" placeholder="move gym to Thursday 18:00 · drop révision séries · shorten DM to 30 min" required>
+      <button class="btn small">Preview</button></div>
+    <p class="hint">You see the change before anything is saved.</p>
+  </form>
+  {% endif %}
+</div>
+
+{% if skipped %}
+<div class="card" style="margin-top:16px">
+  <h2>Skipped this week</h2>
+  {% for e in skipped %}
+  <form method="post" action="/events/{{ e.id }}/restore" class="row"><input type="hidden" name="back" value="{{ back }}">
+    <span>{{ e.start|day }} {{ e.start|hhmm }} · {{ e.title }}</span><button class="btn small">Restore</button></form>
+  {% endfor %}
+</div>
+{% endif %}
+
+<details class="card" style="margin-top:16px">
+  <summary>🍽 Change a meal for one day</summary>
+  <form method="post" action="/week/meal">
+    <input type="hidden" name="back" value="{{ back }}">
+    <div class="fields">
+      <div><label for="m-day">Day</label><input id="m-day" type="date" name="day" value="{{ (today if ws == this_ws else ws)|iso }}"></div>
+      <div><label for="m-title">Meal</label><select id="m-title" name="title">{% for t in meal_titles %}<option>{{ t }}</option>{% endfor %}</select></div>
+      <div><label for="m-from">From</label><input id="m-from" type="time" name="start" step="300"></div>
+      <div><label for="m-to">To (optional)</label><input id="m-to" type="time" name="end" step="300"></div>
+    </div>
+    <div class="actions"><button class="btn primary" name="mode" value="move">Move that day</button>
+      <button class="btn" name="mode" value="reset">Usual time</button></div>
+  </form>
+</details>
+
+<details class="card" style="margin-top:16px">
+  <summary>🔒 Add protected time (date night, family call…)</summary>
+  <form method="post" action="/week/protected">
+    <input type="hidden" name="ws" value="{{ ws|iso }}">
+    <div class="fields">
+      <div><label for="p-title">Title</label><input id="p-title" name="title" value="Date night"></div>
+      <div><label for="p-day">Day</label><input id="p-day" type="date" name="day" value="{{ ws|iso }}"></div>
+      <div><label for="p-from">From</label><input id="p-from" type="time" name="start" value="20:00" step="900"></div>
+      <div><label for="p-to">To</label><input id="p-to" type="time" name="end" value="22:00" step="900"></div>
+    </div>
+    <div class="actions"><button class="btn primary">Add (never moved)</button></div>
+  </form>
+</details>
+<p class="muted">Export after approving. On iPhone, opening the .ics offers “Add all” to Calendar — pick a calendar named
+“Atlas”. Re-exporting updates the same events (stable IDs). Deadlines come with alarms (18:00 the evening before, 08:00 on the day).</p>
+{% endblock %}

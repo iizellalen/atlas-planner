@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Goals{% endblock %}
+{% block content %}
+<h1>Goals</h1>
+<p class="muted">“10 h on #cs50 this month”. Tasks tagged <code>#cs50</code> count. While this week's share isn't reached,
+those tasks get a small boost in the plan (×1.2) — a nudge, never forced.</p>
+{% for st in goals %}
+  <div class="card">
+    <b>{{ st.goal.title }}</b> {{ m.chip("#" ~ st.goal.tag) }} <small>· this {{ st.goal.horizon }}</small>
+    {{ m.bar(st.fraction) }}
+    <small>{{ st.done_h }} / {{ st.target_h }} h · this week {{ st.this_week_h }} of {{ st.weekly_share_h }} h
+      {% if st.behind_this_week %}· ⬆ boosted{% else %}· ✅ on track{% endif %}</small>
+    <form method="post" action="/goals/{{ st.goal.id }}/archive" style="margin-top:6px"><button class="btn small">Archive</button></form>
+  </div>
+{% else %}<p class="muted">No goal yet.</p>{% endfor %}
+
+<h2>Add a goal</h2>
+<form method="post" action="/goals/add" class="card">
+  <label>What</label><input type="text" name="title" placeholder="CS50 week 3" required>
+  <div class="row">
+    <div><label>#tag</label><input type="text" name="tag" placeholder="cs50" required></div>
+    <div><label>Hours</label><input type="number" name="hours" value="10" step="0.5" min="0.5"></div>
+    <div><label>For</label><select name="horizon"><option value="month">this month</option><option value="year">this year</option></select></div>
+  </div>
+  <div class="actions"><button class="btn primary">Add</button></div>
+</form>
+{% if inactive %}<h2>Archived</h2>{% for g in inactive %}<p class="muted">{{ g.title }} · #{{ g.tag }} · {{ g.target_hours }} h</p>{% endfor %}{% endif %}
+{% endblock %}

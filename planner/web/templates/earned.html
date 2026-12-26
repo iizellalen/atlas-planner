@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Earned plan{% endblock %}
+{% block content %}
+<h1>🌱 Earned plan</h1>
+<div class="card">
+  <b>Today: up to {{ e.today_min|minutes }} of study</b>
+  <p>{{ e.why }}</p>
+  {% if e.enabled %}
+  <p class="muted">Next week, as things stand:
+    {% if e.full_next_week %}your full plan, as you asked.
+    {% elif e.next_level is not none %}{{ e.next_level|minutes }} a day.{% if e.next_if_most and e.next_if_most > e.next_level %} Finish most of it and the week after is {{ e.next_if_most|minutes }}.{% endif %}
+    {% else %}your normal daily limits.{% endif %}</p>
+  <div class="actions">
+    {% for key, label, full in [("this", "this week", e.full_this_week), ("next", "next week", e.full_next_week)] %}
+    <form method="post" action="/earned/full-week"><input type="hidden" name="week" value="{{ key }}">
+      <input type="hidden" name="on" value="{{ '0' if full else '1' }}">
+      <button class="btn small">{{ "Use the earned size" if full else "Use my full plan" }} {{ label }}</button></form>
+    {% endfor %}
+  </div>
+  <form method="post" action="/earned/min" style="margin-top:14px">
+    <label for="earned-min">Minimum per day (minutes)</label>
+    <div class="row" style="gap:6px"><input id="earned-min" type="number" name="minutes" min="30" max="600" step="5" required inputmode="numeric" value="{{ e.min }}" style="width:110px">
+      <button class="btn small">Save</button></div>
+    <small class="muted">Days never shrink below this, however the week went. Your normal limit still wins on a day where it is lower.</small>
+  </form>
+  {% endif %}
+</div>
+
+<h2>Last 4 weeks</h2>
+<div class="card">
+  {% for w in e.weeks %}
+  <div class="item">
+    <div class="row between"><b>{{ "This week" if loop.first else "Week of " ~ w.week|day }}</b>
+      <span class="muted">{% if w.ev.checked %}{{ w.ev.finished }} of {{ w.ev.checked }} blocks · {{ w.ev.rate|pct }}%{% else %}no check-ins{% endif %}</span></div>
+    {% if w.ev.checked %}<div class="bar"><div style="width:{{ w.ev.rate|pct }}%"></div></div>
+    <small class="muted">{{ w.ev.done_min|minutes }} done of {{ w.ev.planned_min|minutes }} checked in</small>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+
+<h2>How it works</h2>
+<div class="card">
+  <p>Small days are easier to start. Finish most of a week and the next one grows by about a third, up to your own limits.
+    Work due that week goes first, then exam revision. Anything due that doesn't fit is named on the Week page.
+    Gym and travel days don't count, and blocks you already approved stay.</p>
+  <form method="post" action="/earned/toggle"><input type="hidden" name="on" value="{{ '0' if e.enabled else '1' }}">
+    <button class="btn small">{{ "Switch off" if e.enabled else "Switch on" }}</button></form>
+</div>
+{% endblock %}

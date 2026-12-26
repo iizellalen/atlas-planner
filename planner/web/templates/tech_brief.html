@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Tech brief{% endblock %}
+{% block content %}
+<h1>📰 {{ "Weekly" if kind == "weekly" else "Daily" }} tech brief</h1>
+<div class="row" style="gap:6px;margin-bottom:12px">
+  <a class="btn small{{ ' primary' if kind == 'daily' }}" href="/brief/tech">Daily</a>
+  <a class="btn small{{ ' primary' if kind == 'weekly' }}" href="/brief/tech?kind=weekly">Weekly</a>
+  <form method="post" action="/brief/tech/run"><input type="hidden" name="kind" value="{{ kind }}">
+    <button class="btn small" {{ "disabled" if running }}>{{ "⏳ Writing…" if running else "▶ Run now" }}</button></form>
+</div>
+
+{% if b %}
+<div class="row" style="gap:6px;margin-bottom:12px">
+  {% if older %}<a class="btn small ghost" href="/brief/tech?kind={{ kind }}&id={{ older.id }}" aria-label="Older brief">← {{ older.for_date }}</a>{% endif %}
+  <b>{{ b.for_date.strftime("%A %d %B %Y") }}</b>
+  {% if newer %}<a class="btn small ghost" href="/brief/tech?kind={{ kind }}&id={{ newer.id }}" aria-label="Newer brief">{{ newer.for_date }} →</a>{% endif %}
+</div>
+<small class="muted">{% if b.status == "ok" %}✅ {{ b.created_at|dt }} · took {{ b.seconds|round|int }} s · about {{ minutes }} min read
+  {% elif b.status == "running" %}⏳ Being written since {{ b.created_at|dt }}
+  {% elif b.status == "partial" %}⚠️ {{ b.created_at|dt }} · {{ b.error }}
+  {% else %}❌ {{ b.created_at|dt }} · failed: {{ b.error }}{% endif %}</small>
+
+{% for name, items in b.json.get("sections", {}).items() %}
+  <h2>{{ titles.get(name, name) }}</h2>
+  {% for it in items %}
+    {% if name == "top" %}
+    <div class="card">
+      <h3 style="margin:0 0 4px"><a href="{{ it.url }}" target="_blank" rel="noopener noreferrer">{{ it.title }}</a></h3>
+      {% if it.summary %}<p style="margin:4px 0">{{ it.summary }}</p>{% endif %}
+      {% if it.why_it_matters %}<p style="margin:4px 0"><b>Why it matters for you:</b> {{ it.why_it_matters }}</p>{% endif %}
+      {% if it.source %}<small class="muted">{{ it.source }}</small>{% endif %}
+    </div>
+    {% else %}
+    <p style="margin:6px 0">• <a href="{{ it.url }}" target="_blank" rel="noopener noreferrer"><b>{{ it.title }}</b></a>{% if it.summary %} — {{ it.summary }}{% endif %}
+      {% if it.source %}<small class="muted"> · {{ it.source }}</small>{% endif %}</p>
+    {% endif %}
+  {% endfor %}
+{% endfor %}
+{% if b.status == "partial" %}<div class="card"><pre style="white-space:pre-wrap">{{ b.raw }}</pre></div>{% endif %}
+{% else %}
+<div class="card empty"><span class="ico" aria-hidden="true">📰</span><b>No {{ kind }} brief yet</b>
+  {{ "Every day at 07:00" if kind == "daily" else "Every Sunday at 18:00" }} (times in Settings), or press Run now.</div>
+{% endif %}
+
+<h2>Archive</h2>
+<form method="get" action="/brief/tech" class="row" style="gap:6px">
+  <input type="hidden" name="kind" value="{{ kind }}">
+  <input type="search" name="q" value="{{ q }}" placeholder="Search titles" aria-label="Search brief titles" style="max-width:260px">
+  <button class="btn small">Search</button>
+</form>
+{% if q %}
+  {% for x, it in hits %}<p style="margin:6px 0"><a href="/brief/tech?kind={{ kind }}&id={{ x.id }}">{{ x.for_date }}</a> ·
+    <a href="{{ it.url }}" target="_blank" rel="noopener noreferrer">{{ it.title }}</a></p>
+  {% else %}<p class="muted">Nothing matches “{{ q }}”.</p>{% endfor %}
+{% else %}
+<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">
+  {% for x in archive %}<a class="chip{{ ' st-missed' if x.status == 'failed' }}" href="/brief/tech?kind={{ kind }}&id={{ x.id }}">{{ x.for_date.strftime("%a %d/%m") }}</a>{% endfor %}
+</div>
+{% endif %}
+
+<details style="margin-top:16px"><summary>Newsletters ({{ newsletters|length }} this week)</summary>
+  {% for e in newsletters %}
+  <form method="post" action="/inbox/{{ e.id }}/newsletter" class="card" style="padding:10px 14px">
+    <div class="row" style="gap:6px">{% if e.account %}<span class="chip">{{ e.account }}</span>{% endif %}<span class="chip">{{ e.category }}</span><b>{{ e.subject or "(no subject)" }}</b></div>
+    <small>{{ e.sender }}{% if e.received_at %} · {{ e.received_at|dt }}{% endif %}</small>
+    <button class="btn small ghost" name="value" value="not">Not a newsletter</button>
+  </form>
+  {% else %}<p class="muted">No newsletter in the last 7 days.</p>{% endfor %}
+  <small class="muted">Only “tech” ones go into the brief. Change a category: <code>atlas newsletters mark ID tech</code>.</small>
+</details>
+{% endblock %}

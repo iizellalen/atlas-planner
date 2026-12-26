@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}{{ b.title }}{% endblock %}
+{% block content %}
+<small><a href="/">← Desk</a></small>
+<div class="card hero" style="border-left-color:{{ b.kind|color }}; margin-top:8px">
+  <small>{{ b.start|day }} · {{ b.start|hhmm }}–{{ b.end|hhmm }} · {{ b.minutes|minutes }} · {{ b.kind|label }}{% if b.energy == "campus" %} · 📍 on campus{% endif %}</small>
+  <h1 style="margin-top:4px">{{ b.title }}</h1>
+  <small>First tiny step (≤ 5 min)</small>
+  <div class="tiny">👉 {{ b.tiny_step or "Open what you need." }}</div>
+  {% if b.kind == "revision" %}<div hx-get="/prove/block/{{ b.id }}" hx-trigger="load" hx-swap="innerHTML"></div>{% endif %}
+  {% if task and task.low_energy_version %}<p class="muted">🔋 Low on energy? {{ task.low_energy_version }} (counts as Half)</p>{% endif %}
+  {% if reward %}<p>🎧 Unlocked during this block: <b>{{ reward }}</b></p>{% endif %}
+  {% if body_double %}<p>👥 <a href="{{ body_double }}" target="_blank" rel="noopener">Join your body double</a> — working next to someone makes starting easier.</p>{% endif %}
+  {% if nmt and not b.started_at %}<p style="color:var(--warn)">🔁 Last time this was skipped — never miss twice. Even the tiny version counts.</p>{% endif %}
+
+  {% if b.result %}
+    <div class="actions"><span class="chip">{{ RESULT_LABELS.get(b.result, b.result) }}</span></div>
+  {% elif b.started_at %}
+    <p class="muted">▶ Started at {{ b.started_at|hhmm }}{% if b.start_latency_min %} ({{ b.start_latency_min }} min after the plan){% else %} — right on time{% endif %}</p>
+    <div class="focus" id="focus" data-base="{{ focus_s }}" data-running="{{ 1 if running else 0 }}" data-now="{{ now_epoch }}">
+      <div class="clock" id="clock">{{ "%d:%02d"|format(focus_s // 60, focus_s % 60) }}</div>
+      <small>focus time (pre-fills your check-in)</small>
+    </div>
+    <div class="actions">
+      {% if running %}<form method="post" action="/blocks/{{ b.id }}/focus/pause"><button class="btn">⏸ Pause</button></form>
+      {% else %}<form method="post" action="/blocks/{{ b.id }}/focus/resume"><button class="btn">▶ Resume</button></form>{% endif %}
+      <a class="btn primary" href="/checkin?day={{ (b.start|ldate)|iso }}">✅ Finished → check in</a>
+    </div>
+  {% elif b.skip_reason %}
+    <p class="muted">❌ Not today — “{{ b.skip_reason }}”. Confirm it at the night check-in.</p>
+    <form method="post" action="/blocks/{{ b.id }}/start" class="actions"><button class="btn">Changed my mind: ✅ Start</button></form>
+  {% elif ended %}
+    <div class="actions"><span class="chip">This block is over</span>
+      <a class="btn primary" href="/checkin?day={{ (b.start|ldate)|iso }}">Check in</a></div>
+  {% else %}
+    <div class="actions">
+      <form method="post" action="/blocks/{{ b.id }}/start"><button class="btn primary">✅ Started</button></form>
+      <form method="post" action="/blocks/{{ b.id }}/snooze"><button class="btn">⏰ 10 min</button></form>
+      <a class="btn small" href="/blocks/{{ b.id }}/move?back=/blocks/{{ b.id }}">Move</a>
+    </div>
+    <details><summary>❌ Not today</summary>
+      <form method="post" action="/blocks/{{ b.id }}/not-today" class="card">
+        <label>Why? (one line — it helps you see patterns)</label>
+        <input name="reason" placeholder="too tired · forgot · something came up · don't know how to start" required>
+        <div class="actions"><button class="btn danger">Skip it today</button></div>
+      </form>
+    </details>
+  {% endif %}
+  {% if not b.result and b.state in ("proposed", "approved") %}
+    <form method="post" action="/blocks/{{ b.id }}/move" class="row" style="margin-top:12px">
+      <input type="hidden" name="back" value="/blocks/{{ b.id }}">
+      <input type="hidden" name="day" value="{{ (b.start|ldate)|iso }}"><input type="hidden" name="start" value="{{ b.start|hhmm }}">
+      <label for="len" style="margin:0">Duration (min)</label>
+      <input id="len" type="number" name="minutes" value="{{ b.minutes }}" min="5" max="480" step="5" style="width:90px">
+      <button class="btn small">Change duration</button>
+    </form>
+    <form method="post" action="/blocks/{{ b.id }}/drop" class="actions"><input type="hidden" name="back" value="/week">
+      <button class="btn small danger">🗑 Remove from the week</button></form>
+  {% endif %}
+</div>
+{% if ifs %}
+  <h2>If-then</h2>
+  {% for it in ifs %}<p>🔁 {{ it.text() }}</p>{% endfor %}
+{% endif %}
+<p class="muted">Phone face-down in another room. Do the tiny step, then decide.</p>
+<script>
+  // Live focus clock: counts up from the server's value while running (no data is sent anywhere).
+  (function () {
+    var el = document.getElementById("focus");
+    if (!el || el.dataset.running !== "1") return;
+    var base = parseInt(el.dataset.base, 10), t0 = Date.now();
+    var clock = document.getElementById("clock");
+    var timer = setInterval(function () {
+      if (!document.body.contains(clock)) { clearInterval(timer); return; }
+      var s = base + Math.floor((Date.now() - t0) / 1000);
+      clock.textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+    }, 1000);
+  })();
+</script>
+{% endblock %}

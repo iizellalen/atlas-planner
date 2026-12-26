@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}More{% endblock %}
+{% block content %}
+<h1>More</h1>
+{% for href, ico, label, sub in [
+  ("/inbox", "📥", "Inbox", "Emails from every mailbox, proposals, new reminders, timetable changes"),
+  ("/brief/tech", "📰", "Brief", "Daily and Sunday tech brief from your newsletters and the web; your newsletters"),
+  ("/crunch", "📈", "Crunch", "Daily and Sunday markets crunch from your trading newsletters and free feeds"),
+  ("/jobs", "💼", "Jobs", "Spring insights and internships from your job mail and the web, ranked"),
+  ("/apps", "🧩", "My apps", "NextUp, Garmin, Resources, Flight finder: on/off, last read, what they fed this week"),
+  ("/pipeline", "⏳", "Follow-ups & applications", "Replies you're waiting for, internships, spring weeks"),
+  ("/extras", "🧰", "Extras", "What-if, grades, applications, coach, Codeforces, buddy, travel…"),
+  ("/warroom", "🎯", "Exam war room", "Every coming exam: days left, topics, past papers, confidence"),
+  ("/quant", "🎲", "Quant rep", "One 5-minute probability or mental maths question a day"),
+  ("/earned", "🌱", "Earned plan", "How big your days are, and why: the plan grows when you finish it"),
+  ("/avoid", "🪞", "Stuck tasks", "Why a task keeps coming back, and a smaller version of it"),
+  ("/debrief", "🔍", "Rejection debrief", "Applications that said no: what they have in common, what to fix"),
+  ("/tasks", "✅", "Tasks", "Everything to do, deadlines, quick capture"),
+  ("/memory", "🧠", "Memory", "What Atlas knows about you: edit, delete, paste notes from your claude.ai chats"),
+  ("/goals", "🎯", "Goals", "Monthly / yearly goals with #tags"),
+  ("/secretary", "🤵", "Secretary", "What it did (undo), autonomy, mailboxes & LLM"),
+  ("/dashboard", "📊", "Dashboard", "Start latency, start rate, streaks, debt, screen time"),
+  ("/review", "🧭", "Sunday review", "Look back, look ahead, big rocks, approve the week"),
+  ("/apple", "🍎", "Apple", "Reminders / Calendar sync and preview"),
+  ("/history", "🕓", "Plan history", "Plan vs reality, restore an earlier version"),
+  ("/courses", "🎓", "Courses", "Personal courses, pace and progress"),
+  ("/exams", "📝", "Exams", "Confirm detected exams, topics, revision plan"),
+  ("/settings", "⚙️", "Settings", "Calendars, capacity, gym, notifications, data"),
+  ("/terminal", "⌨️", "Terminal", "Claude Code in the Atlas folder (this Mac only)")] %}
+<a class="card" href="{{ href }}" style="display:block; color:var(--text)"{% if href == "/terminal" %} hx-boost="false"{% endif %}><b>{{ ico }} {{ label }}</b><br><small>{{ sub }}</small></a>
+{% endfor %}
+<div class="card">
+  <b>Connected apps</b> <small class="muted">read-only: Atlas never writes to them</small>
+  {% include "_apps.html" %}
+  <a class="btn small" href="/apps">🧩 My apps: what each one fed into Atlas this week</a>
+</div>
+<div class="card">
+  <div class="row between"><span><b>Appearance</b><br><small>{{ "Light" if theme == "light" else "Dark" }} theme on this device</small></span>
+    {% include "_theme.html" %}</div>
+</div>
+<div class="card">
+  <b>Data</b>{% include "_mode.html" %}
+  <small>{% if mode == "real" %}{{ "✅ ADE connected" if ade_ok else "⚠️ ADE link missing (.env)" }}{% else %}Demo data — your real data is untouched{% endif %}</small>
+</div>
+{% if login_on and logged_in %}<form method="post" action="/logout"><button class="btn">Log out</button></form>{% endif %}
+{% endblock %}

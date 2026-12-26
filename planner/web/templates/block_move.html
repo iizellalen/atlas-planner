@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Move block{% endblock %}
+{% block content %}
+<small><a href="{{ back }}">← Back</a></small>
+<h1>Move “{{ b.title }}”</h1>
+{% for e in errors %}<div class="flash err">{{ e }}</div>{% endfor %}
+<form method="post" action="/blocks/{{ b.id }}/move" class="card">
+  <input type="hidden" name="back" value="{{ back }}">
+  <div class="fields">
+    <div><label>Day</label>
+      <select name="day">{% for d in days %}<option value="{{ d|iso }}" {% if d == day %}selected{% endif %}>{{ d|day }}</option>{% endfor %}</select></div>
+    <div><label>Start</label><input type="time" name="start" value="{{ start }}" step="300"></div>
+    <div><label>Minutes</label><input type="number" name="minutes" value="{{ b.minutes }}" min="5" max="480" step="5"></div>
+  </div>
+  <div class="actions"><button class="btn primary">Move</button><a class="btn" href="{{ back }}">Cancel</a></div>
+  <p class="muted">A moved block is pinned: re-plans won't push it. Fixed events are refused.</p>
+</form>
+{% endblock %}

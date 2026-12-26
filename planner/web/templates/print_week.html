@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Week of {{ ws|day }}</title>
+<style>
+  @page { size: A4 landscape; margin: 10mm; }
+  body { font: 11px/1.35 -apple-system, Helvetica, Arial, sans-serif; color: #111; background: #fff; margin: 0; }
+  h1 { font-size: 16px; margin: 0 0 6px; } .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+  .day { border: 1px solid #bbb; border-radius: 4px; padding: 4px; min-height: 160px; } .day b { display: block; border-bottom: 1px solid #ddd; margin-bottom: 4px; }
+  .it { margin: 2px 0; padding-left: 4px; border-left: 3px solid #999; } .it.class { border-color: #5B6B8C; color: #444; }
+  .t { font-variant-numeric: tabular-nums; color: #555; } .noprint { margin: 8px 0; } @media print { .noprint { display: none; } }
+</style></head>
+<body>
+<div class="noprint"><a href="/week?ws={{ ws|iso }}">← Week</a> · <button onclick="window.print()">🖨️ Print / Save as PDF</button></div>
+<h1>Week of {{ ws|day }} · {{ cap.label() }}</h1>
+<div class="grid">
+{% for d, items in days %}
+  <div class="day"><b>{{ WEEKDAYS_EN[d.weekday()] }} {{ d.strftime("%d/%m") }}</b>
+  {% for a, z, title, kind in items %}<div class="it {{ kind }}" style="{% if kind != 'class' %}border-color:{{ kind|color }}{% endif %}"><span class="t">{{ a|hhmm }}–{{ z|hhmm }}</span> {{ title }}</div>
+  {% else %}<small>—</small>{% endfor %}</div>
+{% endfor %}
+</div>
+</body></html>

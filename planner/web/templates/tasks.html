@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Tasks{% endblock %}
+{% block content %}
+<div class="toolbar">
+  <div class="left"><h1 style="margin:0">Tasks</h1><span class="chip">{{ tasks|length }}</span></div>
+  <div class="right"><a class="btn" href="#add">➕ With details</a></div>
+</div>
+
+<form method="post" action="/capture" class="capture">
+  <input type="hidden" name="back" value="/tasks">
+  <label for="cap" class="sr">Quick capture</label>
+  <input id="cap" name="text" placeholder="What do you need to do?" autocomplete="off">
+  <button class="btn primary small">Add</button>
+</form>
+<p class="hint">Type it like you'd text it: “Physique DM due Fri ~2h”, “TD maths ex 1-5 pour mardi 1h30 !!”, “appeler la banque demain 15min”.
+  Priority: ! / !! or p1 (highest) … p4.</p>
+
+<nav class="seg" aria-label="Filter" style="margin-top:16px">
+  <a href="/tasks?show=open&auto={{ auto }}" class="{% if show == 'open' %}on{% endif %}">Open</a>
+  <a href="/tasks?show=all&auto={{ auto }}" class="{% if show == 'all' %}on{% endif %}">All</a>
+  <a href="/tasks?show={{ show }}&auto={{ 0 if auto else 1 }}" class="{% if auto %}on{% endif %}">{{ "Hide" if auto else "Show" }} auto-generated</a>
+</nav>
+
+{% set soon = now + timedelta(days=7) %}
+{% set groups = [
+  ("Due this week", tasks|selectattr("deadline")|selectattr("deadline", "lt", soon)|list),
+  ("Later", tasks|selectattr("deadline")|selectattr("deadline", "ge", soon)|list),
+  ("No deadline", tasks|rejectattr("deadline")|list)] %}
+{% for name, items in groups if items %}
+  <div class="sec-head"><h2>{{ name }} <span class="count">{{ items|length }}</span></h2></div>
+  {% for t in items %}
+  <a href="/tasks/{{ t.id }}" class="lrow" style="color:inherit; border-left-color:{{ t.category|color }}; text-decoration:none">
+    <div class="body"><div class="title">{{ t.title }}{% if t.committed %} 🪨{% endif %}</div>
+      <div class="meta">{{ t.category|label }}{% if t.subject %} · {{ t.subject }}{% endif %} · {{ t.remaining_minutes|minutes }} left
+        {%- if t.carry_count %} · carried ×{{ t.carry_count }}{% endif %}</div></div>
+    <span class="row" style="gap:6px">
+      {% if t.status != "open" %}<span class="chip{{ ' st-done' if t.status == 'done' else ' st-missed' }}">{{ t.status }}</span>{% endif %}
+      {% if t.base_priority >= 3 %}<span class="chip st-half">p{{ t.base_priority }}</span>{% endif %}
+      {% if t.deadline %}<span class="chip{{ ' st-exam' if t.status == 'open' and t.deadline < now + timedelta(hours=48) }}">due {{ t.deadline|day }}</span>{% endif %}
+    </span>
+  </a>
+  {% endfor %}
+{% else %}
+  <div class="card empty"><span class="ico" aria-hidden="true">🎉</span><b>No task here</b>Capture one above when something comes up.</div>
+{% endfor %}
+
+<details class="card" id="add" style="margin-top:24px">
+  <summary>➕ Add a task with all details</summary>
+  <form method="post" action="/tasks/add">
+    <label for="n-title">Title</label><input id="n-title" name="title" required>
+    <div class="fields">
+      <div><label for="n-subject">Subject</label><select id="n-subject" name="subject"><option value=""></option>{% for x in subjects + ["Autre"] %}<option>{{ x }}</option>{% endfor %}</select></div>
+      <div><label for="n-cat">Category</label><select id="n-cat" name="category">{% for c in CATEGORIES %}<option value="{{ c }}">{{ c|label }}</option>{% endfor %}</select></div>
+      <div><label for="n-prio">Priority</label><select id="n-prio" name="priority">{% for p in [4, 3, 2, 1] %}<option value="{{ p }}" {% if p == 2 %}selected{% endif %}>{{ PRIORITY_LABELS[p] }}</option>{% endfor %}</select></div>
+      <div><label for="n-est">Estimate (minutes)</label><input id="n-est" type="number" name="est" value="60" min="5" max="1200" step="5"></div>
+      <div><label for="n-dl">Deadline</label><input id="n-dl" type="date" name="deadline" value="{{ today|iso }}"></div>
+    </div>
+    <label class="inline"><input type="checkbox" name="has_deadline" value="1" checked> Has a deadline</label>
+    <label for="n-tiny">First tiny step (≤ 5 min)</label><input id="n-tiny" name="tiny" placeholder="Open the sheet at question 1 and write the date">
+    <label for="n-low">Low-energy version (optional)</label><input id="n-low" name="low" placeholder="Just do question 1">
+    <div class="actions"><button class="btn primary">Add task</button></div>
+  </form>
+</details>
+{% endblock %}

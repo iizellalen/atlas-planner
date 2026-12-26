@@ -1,0 +1,36 @@
+{# "What Atlas thinks": the last thinking run (needs `think` = think.latest_card) #}
+<section class="card think-card" aria-labelledby="think-h" style="border-left:4px solid var(--accent, #7c9cff)">
+  <div class="row between">
+    <h2 id="think-h" style="margin:0">🧠 What Atlas thinks</h2>
+    <form method="post" action="/think/run"><button class="btn small" {% if think and think.locked %}disabled{% endif %}>↻ Run now</button></form>
+  </div>
+  {% if not think %}
+    <p class="muted">No thinking run yet. Atlas's Claude reads everything new at {{ think_times|join(" and ") }} and on Sunday evening plans your week.</p>
+  {% else %}
+    <small class="muted">{{ think.status_line }}</small>
+    {% if think.answer.summary %}<ul style="margin:8px 0">{% for line in think.answer.summary %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
+    {% if think.answer.week_diff %}<p style="margin:6px 0 2px"><b>Its week vs the algorithm's</b></p>
+      <ul>{% for line in think.answer.week_diff %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
+    {% if think.did %}<p style="margin:6px 0 2px"><b>Did</b></p>
+      {% for a in think.did %}<div class="row between"><span>{{ a.title }}{% if a.status == "undone" %} <small class="muted">(undone)</small>{% endif %}</span>
+        {% if a.status == "done" %}<form method="post" action="/secretary/{{ a.id }}/undo"><button class="btn small ghost">↩ Undo</button></form>{% endif %}</div>{% endfor %}{% endif %}
+    {% if think.proposals %}<p style="margin:6px 0 2px"><b>Proposes</b></p>
+      {% for a in think.proposals %}<div class="row between"><span>{{ a.title }}</span><span class="actions">
+        <form method="post" action="/secretary/{{ a.id }}/approve"><button class="btn small primary">Apply</button></form>
+        <form method="post" action="/secretary/{{ a.id }}/reject"><button class="btn small ghost">Dismiss</button></form></span></div>{% endfor %}{% endif %}
+    {% if think.questions %}<p style="margin:6px 0 2px"><b>Asks you</b></p>
+      {# hx-boost off: assistant.js sends it through the chat; a boosted post as well would swap the page mid-answer #}
+      <form method="post" action="/think/answer" hx-boost="false" data-chat-answer data-run="{{ think.run.id }}" class="asks" autocomplete="off">
+        {% for q in think.questions %}<div class="ask"{% if q.answer %} data-answered{% endif %}>
+          <input type="hidden" name="question" value="{{ q.text }}"><span>{{ q.text }}</span>
+          <p class="ask-mine" data-mine{% if not q.answer %} hidden{% endif %}>{% if q.answer %}✓ You answered: {{ q.answer }}{% endif %}</p>
+          <input type="text" name="answer" maxlength="2000" placeholder="{{ 'Change your answer' if q.answer else 'Your answer' }}" aria-label="Answer: {{ q.text }}">
+        </div>{% endfor %}
+        <div class="ask-status" data-ask-status role="status" aria-live="polite"></div>
+        <button class="btn small primary">Send answers</button>
+      </form>{% endif %}
+    {% if think.facts %}<p style="margin:6px 0 2px"><b>Learned about you</b></p>
+      {% for f in think.facts %}<div class="row between"><span>{{ f.text }}</span>
+        <form method="post" action="/memory/{{ f.id }}/forget"><button class="btn small ghost">Remove</button></form></div>{% endfor %}{% endif %}
+  {% endif %}
+</section>

@@ -1,0 +1,32 @@
+{# Atlas's Claude: floating button bottom-right, compact chat. Behaviour: static/assistant.js.
+   Runs the claude CLI on this Mac (atlas commands only): small things happen with an Undo, moves of
+   approved blocks and week changes are proposals. Without claude: the built-in rules (change cards). #}
+<div id="assistant" class="asst" data-today="{{ today|iso }}" hx-boost="false">
+  <button type="button" class="asst-fab" aria-expanded="false" aria-controls="asst-panel" title="Atlas's Claude">
+    <span aria-hidden="true">💬</span><span class="sr">Open the chat with Atlas's Claude</span>
+  </button>
+  <section id="asst-panel" class="asst-panel" role="dialog" aria-label="Atlas's Claude" hidden>
+    <header class="asst-head">
+      <b>🤖 Atlas's Claude</b>
+      <span class="asst-src muted" data-src></span>
+      <button type="button" class="asst-min" data-new title="Start a new conversation" aria-label="New chat">＋</button>
+      <button type="button" class="asst-min" data-min aria-label="Minimise">–</button>
+    </header>
+    <div class="asst-log" aria-live="polite">
+      <p class="asst-hello">Salut ! Write normally, in French or English: “ajoute un rappel pour le 12 déc”, “j'ai pas fait
+        la séance de maths”, “plan the whole week again”. Small things happen right away with an <b>Undo</b>; moving an
+        approved block or changing the week is a proposal you approve.</p>
+    </div>
+    <div class="asst-chips">
+      <button type="button" class="chip" data-chip="optimise">Optimise my week</button>
+      <button type="button" class="chip" data-chip="lighten">Lighten the busiest day</button>
+      <button type="button" class="chip" data-chip="fit">Where can I fit 2h of maths?</button>
+    </div>
+    <form class="asst-form" autocomplete="off">
+      <label for="asst-in" class="sr">Message</label>
+      <input id="asst-in" name="message" maxlength="2000" placeholder="ajoute un rappel pour la deadline du 12 déc">
+      <button class="btn primary small" aria-label="Send">↑</button>
+    </form>
+  </section>
+</div>
+<script src="/static/assistant.js?v=4" defer></script>

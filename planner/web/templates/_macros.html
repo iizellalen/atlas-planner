@@ -1,0 +1,81 @@
+{# Small reusable pieces. Import with: {% import "_macros.html" as m %} #}
+
+{% macro bar(fraction, color=None) -%}
+  {%- set f = fraction or 0 -%}
+  <div class="bar {% if f > 1 %}over{% endif %}"><div style="width:{{ f|pct }}%;{% if color and f <= 1 %} background:{{ color }};{% endif %}"></div></div>
+{%- endmacro %}
+
+{% macro chip(text, color=None) -%}
+  <span class="chip"{% if color %} style="border-color:{{ color }}; color:{{ color }}"{% endif %}>{{ text }}</span>
+{%- endmacro %}
+
+{% macro week_nav(base, ws, this_ws) -%}
+  {% set prev = ws - timedelta(days=7) %}{% set nxt = ws + timedelta(days=7) %}
+  <div class="seg">
+    <a href="{{ base }}?ws={{ prev|iso }}">‹</a>
+    <a href="{{ base }}?ws={{ this_ws|iso }}" class="{% if ws == this_ws %}on{% endif %}">This week</a>
+    <a href="{{ base }}?ws={{ (this_ws + timedelta(days=7))|iso }}" class="{% if ws == this_ws + timedelta(days=7) %}on{% endif %}">Next week</a>
+    <a href="{{ base }}?ws={{ nxt|iso }}">›</a>
+  </div>
+  <small>{{ ws|day }} → {{ (ws + timedelta(days=6))|day }}</small>
+{%- endmacro %}
+
+{#
+  Editable table. `fields` = list of dicts {name, label, type: text|time|number|select|check, options, width}
+  Inputs are named <prefix>-<i>-<field>; the route reads them with deps.parse_rows().
+  `blank` empty rows are added at the end to add new lines.
+#}
+{% macro table_editor(prefix, fields, rows, blank=2, allow_delete=True) -%}
+<div class="scroll-x">
+<table class="tbl">
+  <thead><tr>{% for f in fields %}<th>{{ f.label }}</th>{% endfor %}{% if allow_delete %}<th>Delete</th>{% endif %}</tr></thead>
+  <tbody>
+  {% for r in rows + [{}] * blank %}
+    {% set i = loop.index0 %}
+    <tr>
+    {% for f in fields %}
+      {% set v = r.get(f.name, '') if r else '' %}
+      <td data-l="{{ f.label }}" class="{{ 'full' if f.get('full') else '' }}{{ ' c' if f.type == 'check' else '' }}">
+      {% if f.type == 'select' %}
+        <select name="{{ prefix }}-{{ i }}-{{ f.name }}">
+          {% if not r %}<option value=""></option>{% endif %}
+          {% for opt in f.options %}
+            {% set ov = opt[0] if opt is not string else opt %}{% set ol = opt[1] if opt is not string else opt %}
+            <option value="{{ ov }}" {% if (v|string) == (ov|string) %}selected{% endif %}>{{ ol }}</option>
+          {% endfor %}
+        </select>
+      {% elif f.type == 'check' %}
+        <input type="checkbox" name="{{ prefix }}-{{ i }}-{{ f.name }}" value="1" {% if v %}checked{% endif %}>
+      {% elif f.type == 'hidden' %}
+        <input type="hidden" name="{{ prefix }}-{{ i }}-{{ f.name }}" value="{{ v }}">{{ v }}
+      {% else %}
+        <input type="{{ 'number' if f.type == 'number' else 'text' }}" name="{{ prefix }}-{{ i }}-{{ f.name }}" value="{{ v if v is not none else '' }}"
+          {% if f.type == 'time' %}placeholder="19:30" inputmode="numeric" pattern="[0-9]{1,2}:[0-9]{2}"{% endif %}
+          {% if f.type == 'number' %}inputmode="numeric" step="{{ f.get('step', 1) }}"{% endif %}
+          {% if f.get('placeholder') %}placeholder="{{ f.placeholder }}"{% endif %}>
+      {% endif %}
+      </td>
+    {% endfor %}
+    {% if allow_delete %}<td data-l="Delete" class="c">{% if r %}<input type="checkbox" name="{{ prefix }}-{{ i }}-delete" value="1">{% endif %}</td>{% endif %}
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{%- endmacro %}
+
+{% macro block_line(b, show_tiny=True, show_day=False) -%}
+  <div class="item" style="border-left-color:{{ b.kind|color }}">
+    <b>{% if show_day %}{{ b.start|day }} {% endif %}{{ b.start|hhmm }}–{{ b.end|hhmm }}</b> {{ b.title }}
+    <span class="t">· {{ b.kind|label }} · {{ b.minutes|minutes }}</span>
+    {% if show_tiny and b.tiny_step %}<div class="t">👉 {{ b.tiny_step }}</div>{% endif %}
+  </div>
+{%- endmacro %}
+
+{# Status chip of a block: a word + a colour (never colour alone). #}
+{% macro status(result, state="approved") -%}
+  {%- set S = {"done": ("st-done", "Done"), "half": ("st-half", "Half"), "missed": ("st-missed", "Missed"), "dropped": ("st-missed", "Dropped")} -%}
+  {%- if result in S %}<span class="chip {{ S[result][0] }}"><span class="dot" aria-hidden="true"></span>{{ S[result][1] }}</span>
+  {%- elif state == "proposed" %}<span class="chip st-proposed">Proposed</span>
+  {%- else %}<span class="chip st-planned"><span class="dot" aria-hidden="true"></span>Planned</span>{% endif %}
+{%- endmacro %}

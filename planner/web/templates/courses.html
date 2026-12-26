@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Courses{% endblock %}
+{% block content %}
+<h1>Courses</h1>
+<p class="muted">Personal courses (online classes, books, MOOCs). Self-paced ones are split into modules and scheduled
+module by module; fixed-time ones become fixed blocks. At most {{ max_active }} self-paced courses are active at once — the others wait in the queue.
+Open-ended courses (no length, a weekly budget) don't count toward that limit.</p>
+{% if open_count %}<p class="muted">⏱ Open-ended: {{ open_count }} active · {{ open_total }} min/week in total (paused during an exam crunch if priority ≤ 2).</p>{% endif %}
+
+{% for x in cards %}{% set c = x.c %}
+<div class="card">
+  <div class="row"><b style="font-size:1.1rem">{{ c.name }}</b>{{ m.chip("open-ended" if x.open else c.type.replace("_", "-")) }}{{ m.chip(c.status) }}
+    {% if c.type == "self_paced" and not x.open and x.ok is not none %}{{ m.chip("on track ✓", "#34D399") if x.ok else m.chip("behind (expected %.0f%%)"|format(x.expected * 100), "#F87171") }}{% endif %}</div>
+  {% if c.link %}<small>{{ c.link }}</small>{% endif %}
+  {% if c.status == "queued" %}<p class="muted">⏳ Queued{% if x.after_name %} — starts after “{{ x.after_name }}”{% else %} — starts when an active course finishes{% endif %}.</p>{% endif %}
+  {% if x.open %}
+    <div><small>{{ c.weekly_minutes }} min/week · this week {{ x.week_done }}/{{ x.week_budget }} min done · {{ x.total_real|minutes }} total so far · started {{ c.start_date|dmy }}</small></div>
+    <form method="post" action="/courses/{{ c.id }}/done" class="actions" onsubmit="return confirm('Mark “{{ c.name }}” as done? It leaves the plan.')">
+      <button class="btn small primary">🎓 Mark as done</button></form>
+  {% elif c.type == "self_paced" %}
+    {{ m.bar(x.frac, "#14B8A6") }}
+    <small>{{ x.done_min|minutes }} / {{ x.total_min|minutes }} done · pace {{ c.weekly_minutes|minutes }}/week ·
+      at this pace you finish ≈ {{ x.finish|dmy }}{% if c.target_date %} · target {{ c.target_date|dmy }}{% endif %}
+      {% if x.ratio != 1 %} · your real speed ×{{ x.ratio }} (modules take {{ "longer" if x.ratio > 1 else "less" }} than estimated){% endif %}</small>
+    {% if x.fix %}<div class="flash warn" style="margin-top:8px">Behind schedule. Two ways out:
+      <b>raise the pace to {{ x.fix.pace_needed|minutes }}/week</b>, or <b>move the target to {{ x.fix.new_target|dmy }}</b>
+      (or pause another course).</div>{% endif %}
+  {% else %}
+    {% for sess in c.sessions %}<small>🔒 Every {{ WEEKDAYS_EN[sess.weekday] }} {{ sess.start_time }} · {{ sess.duration_min|minutes }}
+      {% if sess.prep_min %} · prep {{ sess.prep_min }} min{% endif %}{% if sess.after_min %} · follow-up {{ sess.after_min }} min{% endif %}</small><br>{% endfor %}
+  {% endif %}
+  <details><summary>Edit</summary>
+    <form method="post" action="/courses/{{ c.id }}">
+      <div class="fields">
+        <div><label>Status</label><select name="status">{% for st in ["active", "queued", "paused", "archived"] %}<option {% if st == c.status %}selected{% endif %}>{{ st }}</option>{% endfor %}</select></div>
+        {% if c.type == "self_paced" and not x.open %}<div><label>Start after</label><select name="after"><option value="0">—</option>
+          {% for oid, oname in others if oid != c.id %}<option value="{{ oid }}" {% if oid == c.after_course_id %}selected{% endif %}>{{ oname }}</option>{% endfor %}</select></div>{% endif %}
+        <div><label>Priority</label><select name="priority">{% for p in [4, 3, 2, 1] %}<option value="{{ p }}" {% if p == c.priority %}selected{% endif %}>{{ PRIORITY_LABELS[p] }}</option>{% endfor %}</select></div>
+        <div><label>Minutes / week</label><input type="number" name="pace" value="{{ c.weekly_minutes }}" step="15" min="0"></div>
+        <div><label>Max session (min)</label><input type="number" name="max_session" value="{{ c.max_session_min }}" step="5" min="15"></div>
+      </div>
+      {% for sess in c.sessions %}
+        <div class="fields"><div><label>Prep before {{ WEEKDAYS_EN[sess.weekday] }} (min)</label><input type="number" name="prep{{ sess.id }}" value="{{ sess.prep_min or 0 }}" step="5" min="0"></div>
+          <div><label>Follow-up after (min)</label><input type="number" name="after{{ sess.id }}" value="{{ sess.after_min or 0 }}" step="5" min="0"></div></div>
+      {% endfor %}
+      <label>Preferred slots</label>
+      {% for w in windows %}<label class="inline"><input type="checkbox" name="pref" value="{{ w.key }}" {% if w.key in x.pref_keys %}checked{% endif %}> {{ w.label }}</label>{% endfor %}
+      {% if c.type == "self_paced" and not x.open %}
+        <label>Modules</label>
+        {{ m.table_editor("mod", [
+          {"name": "id", "label": "#", "type": "hidden"},
+          {"name": "title", "label": "Title", "type": "text", "full": True},
+          {"name": "minutes", "label": "Minutes", "type": "number", "step": 5},
+          {"name": "done", "label": "Done", "type": "check"}], x.modules, blank=2) }}
+      {% endif %}
+      <div class="actions"><button class="btn primary">Save</button></div>
+    </form>
+    <form method="post" action="/courses/{{ c.id }}/delete" onsubmit="return confirm('Delete this course and its modules? This can’t be undone.')">
+      <div class="actions"><button class="btn danger">Delete course</button></div>
+    </form>
+  </details>
+</div>
+{% else %}
+<div class="card">No course yet — add one below.</div>
+{% endfor %}
+
+{% if archived %}
+<details><summary>Archived ({{ archived|length }}) — never planned</summary>
+{% for c in archived %}<div class="row" style="margin:8px 0"><span>{{ c.name }}</span>
+  <form method="post" action="/courses/{{ c.id }}/restore" style="display:inline"><button class="btn ghost">Restore</button></form>
+  <form method="post" action="/courses/{{ c.id }}/delete" style="display:inline" onsubmit="return confirm('Delete this course and its modules? This can’t be undone.')"><button class="btn danger">Delete</button></form></div>
+{% endfor %}
+</details>
+{% endif %}
+
+{% if done %}
+<h2>Completed 🎓</h2>
+<p class="muted">For your CV / LinkedIn.</p>
+{% for x in done %}<p>✅ <b>{{ x.c.name }}</b> — finished {{ x.c.completed_at|dmy }} · {{ x.hours }} h real work</p>{% endfor %}
+{% endif %}
+
+<h2>Add a course</h2>
+<details><summary>📚 Self-paced (modules, or open-ended)</summary>
+<form method="post" action="/courses/add/self_paced" class="card course-add">
+  <div class="fields">
+    <div><label>Name</label><input name="name" placeholder="CS50x, Code de la route…" required></div>
+    <div><label>Priority</label><select name="priority">{% for p in [4, 3, 2, 1] %}<option value="{{ p }}" {% if p == 2 %}selected{% endif %}>{{ PRIORITY_LABELS[p] }}</option>{% endfor %}</select></div>
+    <div><label>Link (optional)</label><input name="link"></div>
+    <div><label>Category</label><input name="category" placeholder="Maths, Info, Langues…"></div>
+  </div>
+  <label>Length</label>
+  <div class="seg"><label><input type="radio" name="how" value="total" checked><span>Total hours</span></label>
+    <label><input type="radio" name="how" value="list"><span>Module list</span></label>
+    <label><input type="radio" name="how" value="syllabus"><span>Paste syllabus</span></label>
+    <label><input type="radio" name="how" value="open"><span>Open-ended (just hours per week)</span></label></div>
+  <p class="hint only-open">No length, no modules, no target date: it gets its minutes every week (unfinished minutes don't
+    carry over) until you press <b>Mark as done</b>. Good for LeetCode or a course whose length you don't know.</p>
+  <div class="not-open">
+  <div class="fields">
+    <div><label>Total hours</label><input type="number" name="total_h" value="10" step="0.5" min="0.5"></div>
+    <div><label>Module size (min)</label><input type="number" name="mod_size" value="45" step="5" min="15"></div>
+  </div>
+  <label>…or modules, one per line: <code>title ; minutes</code></label>
+  <textarea name="modules">Intro ; 30
+Chapter 1 ; 45
+Chapter 2 ; 45</textarea>
+  <label>…or paste the syllabus / table of contents as it is (one module per line; “1h30” or “40 min” is read)</label>
+  <textarea name="syllabus" placeholder="Week 1: Variables and types (1h)&#10;Week 2: Loops — 40 min"></textarea>
+  <label>I set…</label>
+  <div class="seg"><label><input type="radio" name="pace_mode" value="pace" checked><span>a weekly pace</span></label>
+    <label><input type="radio" name="pace_mode" value="target"><span>a target date</span></label></div>
+  </div>
+  <div class="fields">
+    <div><label>Minutes per week</label><input type="number" name="pace" value="90" step="15" min="15"></div>
+    <div class="not-open"><label>Target date</label><input type="date" name="target" value="{{ default_target|iso }}"></div>
+    <div><label>Max session (min)</label><input type="number" name="max_session" value="45" step="5" min="15"></div>
+  </div>
+  <label>Preferred slots (soft)</label>
+  {% for w in windows %}<label class="inline"><input type="checkbox" name="pref" value="{{ w.key }}"> {{ w.label }}</label>{% endfor %}
+  <label>Forbidden slots (hard)</label>
+  {% for w in windows %}<label class="inline"><input type="checkbox" name="forb" value="{{ w.key }}"> {{ w.label }}</label>{% endfor %}
+  <div class="actions"><button class="btn primary">Add course</button></div>
+</form>
+</details>
+<details><summary>🔒 Fixed time (weekly class)</summary>
+<form method="post" action="/courses/add/fixed" class="card">
+  <div class="fields">
+    <div><label>Name</label><input name="name" placeholder="Japanese class" required></div>
+    <div><label>Priority</label><select name="priority">{% for p in [4, 3, 2, 1] %}<option value="{{ p }}" {% if p == 2 %}selected{% endif %}>{{ PRIORITY_LABELS[p] }}</option>{% endfor %}</select></div>
+    <div><label>Day</label><select name="weekday">{% for d in WEEKDAYS_EN %}<option value="{{ loop.index0 }}">{{ d }}</option>{% endfor %}</select></div>
+    <div><label>Start</label><input type="time" name="start" value="18:00" step="900"></div>
+    <div><label>Duration (min)</label><input type="number" name="duration" value="60" step="15" min="15"></div>
+    <div><label>From</label><input type="date" name="from" value="{{ today|iso }}"></div>
+    <div><label>Until</label><input type="date" name="until" value="{{ default_until|iso }}"></div>
+    <div><label>Link (optional)</label><input name="link"></div>
+    <div><label>Prep before (min)</label><input type="number" name="prep" value="0" step="5" min="0"></div>
+    <div><label>Follow-up after (min)</label><input type="number" name="after" value="0" step="5" min="0"></div>
+  </div>
+  <input type="hidden" name="category" value="">
+  <div class="actions"><button class="btn primary">Add course</button></div>
+</form>
+</details>
+{% endblock %}
